@@ -1,0 +1,346 @@
+name: CI
+
+# Se ejecuta en cada pull request hacia main y cuando se integra algo a main.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Todo el código vive en esta carpeta.
+  RAIZ: Proyecto_2
+
+jobs:
+  # ------------------------------------------------------------
+  # Cada job de pruebas se salta solo (queda en verde) mientras su componente
+  # todavía no tenga pruebas. Cuando un integrante sube su primera prueba, el job
+  # empieza a ejecutarse sin tocar este archivo.
+  # ------------------------------------------------------------
+
+  # Python: Robotín, Medicina y Citas, cada uno con pytest.
+  pytest:
+    name: pytest (${{ matrix.componente }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        componente:
+          - robotin
+          - servidores/medicina
+          - servidores/citas
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Buscar pruebas
+        id: hay
+        run: |
+          d="${RAIZ}/${{ matrix.componente }}"
+          if [ -d "$d/tests" ] && find "$d/tests" -name 'test_*.py' -o -name '*_test.py' | grep -q .; then
+            echo "pruebas=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pruebas=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin pruebas todavía en ${{ matrix.componente }}"
+          fi
+
+      - name: Instalar SWI-Prolog (Medicina usa janus)
+        if: steps.hay.outputs.pruebas == 'true' && matrix.componente == 'servidores/medicina'
+        run: |
+          sudo add-apt-repository -y ppa:swi-prolog/stable
+          sudo apt-get update
+          sudo apt-get install -y swi-prolog-nox
+          swipl --version
+
+      - uses: actions/setup-python@v5
+        if: steps.hay.outputs.pruebas == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        if: steps.hay.outputs.pruebas == 'true'
+        working-directory: ${{ env.RAIZ }}/${{ matrix.componente }}
+        run: |
+          python -m pip install --upgrade pip
+          for f in requirements.txt requirements-dev.txt; do
+            [ -f "$f" ] && pip install -r "$f"
+          done
+          pip install pytest
+
+      - name: Ejecutar pytest
+        if: steps.hay.outputs.pruebas == 'true'
+        working-directory: ${{ env.RAIZ }}/${{ matrix.componente }}
+        env:
+          LC_ALL: C.UTF-8
+        # Las pruebas de los servidores usan un cliente MCP real, sin modelo de lenguaje.
+        run: pytest -q
+
+  # Go: Soporte y Base de datos, con go test.
+  go-test:
+    name: go test (${{ matrix.componente }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        componente:
+          - servidores/soporte
+          - servidores/base-datos
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Buscar módulo de Go
+        id: hay
+        run: |
+          if [ -f "${RAIZ}/${{ matrix.componente }}/go.mod" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin go.mod todavía en ${{ matrix.componente }}"
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.hay.outputs.go == 'true'
+        with:
+          go-version: "1.23"
+          cache-dependency-path: ${{ env.RAIZ }}/${{ matrix.componente }}/go.sum
+
+      - name: go vet y go test
+        if: steps.hay.outputs.go == 'true'
+        working-directory: ${{ env.RAIZ }}/${{ matrix.componente }}
+        run: |
+          go vet ./...
+          go test ./... -count=1
+
+  # TypeScript: Marketing, con Vitest o Jest (el script "test" de package.json).
+  vitest:
+    name: vitest (servidores/marketing)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Buscar proyecto de Node
+        id: hay
+        run: |
+          if [ -f "${RAIZ}/servidores/marketing/package.json" ]; then
+            echo "node=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "node=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin package.json todavía en servidores/marketing"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.hay.outputs.node == 'true'
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ${{ env.RAIZ }}/servidores/marketing/package-lock.json
+
+      - name: Instalar y probar
+        if: steps.hay.outputs.node == 'true'
+        working-directory: ${{ env.RAIZ }}/servidores/marketing
+        run: |
+          npm ci
+          npm test
+
+  # Fase 2: reglas de limpieza y construcción de variables sin datos del futuro.
+  limpieza:
+    name: limpieza y variables sin futuro
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Buscar pruebas
+        id: hay
+        run: |
+          d="${RAIZ}/fase2"
+          if [ -d "$d" ] && find "$d" -name 'test_*.py' -o -name '*_test.py' | grep -q .; then
+            echo "pruebas=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pruebas=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin pruebas todavía en fase2"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.hay.outputs.pruebas == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        if: steps.hay.outputs.pruebas == 'true'
+        working-directory: ${{ env.RAIZ }}/fase2
+        run: |
+          python -m pip install --upgrade pip
+          [ -f requirements.txt ] && pip install -r requirements.txt
+          pip install pytest
+
+      # Una regla de limpieza por prueba, y las pruebas de que ninguna variable
+      # se calcula con datos posteriores a la fecha de corte.
+      - name: Ejecutar pytest de la Fase 2
+        if: steps.hay.outputs.pruebas == 'true'
+        working-directory: ${{ env.RAIZ }}/fase2
+        run: pytest -q
+
+  # Permisos: crea las dos bases con servicios de PostgreSQL, ejecuta roles.sql y
+  # citas.sql y verifica que el cliente no pueda leer ventas ni citas ajenas.
+  permisos:
+    name: permisos (PostgreSQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      farmacia:
+        image: postgres:16
+        env:
+          POSTGRES_DB: farmacia
+          # Base desechable del CI, sin contraseña de superusuario.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      citas:
+        image: postgres:16
+        env:
+          POSTGRES_DB: citas
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Buscar scripts y pruebas
+        id: hay
+        run: |
+          if [ -f "${RAIZ}/bases/farmacia/roles.sql" ] || [ -f "${RAIZ}/bases/citas/citas.sql" ]; then
+            echo "sql=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sql=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin roles.sql ni citas.sql todavía"
+          fi
+
+      - name: Generar contraseñas de prueba
+        if: steps.hay.outputs.sql == 'true'
+        run: |
+          # Se generan en cada ejecución y se enmascaran en el registro.
+          # Ninguna contraseña queda escrita en el repositorio.
+          for n in ROBOTIN_AUTH_PASSWORD ROBOTIN_CLIENTE_PASSWORD \
+                   ROBOTIN_FARMACEUTICO_PASSWORD ROBOTIN_GERENTE_PASSWORD \
+                   ROBOTIN_CITAS_PASSWORD; do
+            p="$(openssl rand -hex 16)"
+            echo "::add-mask::$p"
+            echo "$n=$p" >> "$GITHUB_ENV"
+          done
+          {
+            echo "FARMACIA_DB_HOST=localhost"
+            echo "FARMACIA_DB_PUERTO=5432"
+            echo "FARMACIA_DB_NOMBRE=farmacia"
+            echo "CITAS_DB_HOST=localhost"
+            echo "CITAS_DB_PUERTO=5433"
+            echo "CITAS_DB_NOMBRE=citas"
+          } >> "$GITHUB_ENV"
+
+      - name: Instalar cliente de PostgreSQL
+        if: steps.hay.outputs.sql == 'true'
+        run: which psql || sudo apt-get install -y postgresql-client
+
+      # Si el esquema y los datos de práctica del tutor se guardan como un script
+      # propio (esquema.sql), se ejecuta antes de roles.sql, porque las vistas y
+      # los GRANT necesitan las tablas.
+      - name: Crear esquema de la farmacia (si existe esquema.sql)
+        if: steps.hay.outputs.sql == 'true'
+        run: |
+          f="${RAIZ}/bases/farmacia/esquema.sql"
+          if [ -f "$f" ]; then
+            psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d farmacia -f "$f"
+          fi
+
+      # roles.sql y citas.sql reciben las contraseñas por variables de psql
+      # (en el script: :'cliente_pw' ...), no escritas en el archivo.
+      - name: Ejecutar roles.sql
+        if: steps.hay.outputs.sql == 'true'
+        run: |
+          f="${RAIZ}/bases/farmacia/roles.sql"
+          if [ -f "$f" ]; then
+            psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d farmacia \
+              -v auth_pw="$ROBOTIN_AUTH_PASSWORD" \
+              -v cliente_pw="$ROBOTIN_CLIENTE_PASSWORD" \
+              -v farmaceutico_pw="$ROBOTIN_FARMACEUTICO_PASSWORD" \
+              -v gerente_pw="$ROBOTIN_GERENTE_PASSWORD" \
+              -f "$f"
+          fi
+
+      - name: Ejecutar citas.sql
+        if: steps.hay.outputs.sql == 'true'
+        run: |
+          f="${RAIZ}/bases/citas/citas.sql"
+          if [ -f "$f" ]; then
+            psql -v ON_ERROR_STOP=1 -h localhost -p 5433 -U postgres -d citas \
+              -v citas_pw="$ROBOTIN_CITAS_PASSWORD" \
+              -f "$f"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.hay.outputs.sql == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Pruebas de permisos
+        if: steps.hay.outputs.sql == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest "psycopg[binary]"
+          pytest "${RAIZ}/bases" -q
+
+  # Todo issue se cierra con un pull request que lo referencia.
+  referencia-issue:
+    name: pull request referencia un issue
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Comprobar Closes, Fixes o Resolves #N
+        env:
+          # El cuerpo del PR llega por variable de entorno, nunca dentro del script.
+          CUERPO: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s' "$CUERPO" | grep -Eiq '(close[sd]?|fix(e[sd])?|resolve[sd]?)[: ]+#[0-9]+'; then
+            echo "El pull request referencia un issue."
+          else
+            echo "::error::El cuerpo del PR debe incluir 'Closes #N' con el número del issue."
+            exit 1
+          fi
+
+  # Único chequeo que se marca como requerido en el ruleset de main.
+  # Los jobs que se saltan no cuentan como fallo.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [pytest, go-test, vitest, limpieza, permisos, referencia-issue]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Resumen
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ] || \
+             [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "::error::Algún job falló o se canceló."
+            exit 1
+          fi
+          echo "Todos los jobs en verde (o sin pruebas todavía)."
