@@ -45,3 +45,4 @@ Proyecto_2/
 - Ninguna clave, contraseña ni credencial entra al historial. Ver `docs/seguridad-credenciales.md`.
 - Las variables de entorno van en `.env` (no se sube). El modelo es `.env.example`.
 - Cada servidor corre en la computadora de su responsable y se conecta por Streamable HTTP con token firmado.
+
