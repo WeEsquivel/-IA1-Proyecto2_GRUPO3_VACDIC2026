@@ -1,0 +1,6 @@
+# Dependencias de Robotín (se ampliarán en otros PR).
+langchain-core>=1.0
+langchain-ollama
+langchain-groq
+langchain-google-genai
+python-dotenv
