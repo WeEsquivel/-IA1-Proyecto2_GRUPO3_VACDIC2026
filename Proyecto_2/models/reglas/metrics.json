@@ -1,0 +1,27 @@
+{
+  "generado": "2026-12-23T01:56:34+00:00",
+  "parametros": {
+    "nivel": "producto",
+    "algoritmo": "fpgrowth",
+    "soporte_min": 0.005,
+    "confianza_min": 0.2,
+    "largo_max": 3,
+    "orden": "confianza",
+    "canastas": 6100
+  },
+  "reglas": 8,
+  "fecha_corte": "2026-11-02",
+  "canastas_entrenamiento": 5781,
+  "canastas_prueba": 319,
+  "reglas_de_entrenamiento": 8,
+  "evaluacion": {
+    "k": 5,
+    "consultas": 302,
+    "canastas_prueba": 138,
+    "acierto_reglas": 0.6589,
+    "acierto_mas_vendidos": 0.745,
+    "acierto_reglas_con_relleno": 0.8013,
+    "cobertura_reglas": 0.7583,
+    "supera_linea_base": false
+  }
+}
