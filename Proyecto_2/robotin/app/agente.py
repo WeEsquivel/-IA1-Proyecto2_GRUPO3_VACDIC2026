@@ -102,9 +102,15 @@ def _a_texto(resultado) -> str:
     return texto if len(texto) <= MAX_RESULTADO else texto[:MAX_RESULTADO] + "… [resultado recortado]"
 
 
+# Tools marcadas como "modifica datos" en el catálogo del contrato.
+TOOLS_QUE_MODIFICAN = frozenset({"reindexar_catalogo", "agendar_cita", "cancelar_cita", "registrar_asistencia"})
+
+
 def _modifica_datos(tool) -> bool:
-    """Una tool ✎ se anuncia con readOnlyHint = false (docs/contratos.md)."""
-    return (getattr(tool, "metadata", None) or {}).get("readOnlyHint") is False
+    """Modifica datos si está en el catálogo o si el servidor anuncia readOnlyHint = false."""
+    nombre = tool.name.split("__")[-1]          # quita el prefijo de tarjeta, si lo tiene
+    anuncia = (getattr(tool, "metadata", None) or {}).get("readOnlyHint") is False
+    return nombre in TOOLS_QUE_MODIFICAN or anuncia
 
 
 # ------------------------------------------------------------------ agente

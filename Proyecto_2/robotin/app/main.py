@@ -53,7 +53,19 @@ def modelo_en_uso() -> str:
     return texto
 
 
+def ejecutar(corrutina):
+    """Corre una corrutina siempre en el mismo bucle de eventos de la sesión.
+
+    El agente vive en la sesión y su cliente del modelo queda atado al bucle donde se usó por primera vez.
+    """
+    if "runner" not in st.session_state:
+        st.session_state.runner = asyncio.Runner()
+    return st.session_state.runner.run(corrutina)
+
+
 def cerrar_sesion() -> None:
+    if "runner" in st.session_state:
+        st.session_state.pop("runner").close()
     for clave in ("sesion", "token", "mensajes", "historial", "agente", "trazas", "estado_tarjetas"):
         st.session_state.pop(clave, None)
 
@@ -173,7 +185,7 @@ def pestaña_chat(sesion, servidores, roles) -> None:
             herramientas = []
             try:
                 agente = obtener_agente(sesion, servidores, roles)
-                resultado = asyncio.run(agente.responder(st.session_state.historial, pregunta))
+                resultado = ejecutar(agente.responder(st.session_state.historial, pregunta))
                 st.session_state.historial = resultado.mensajes
                 texto, herramientas = resultado.texto, resultado.herramientas_usadas
             except Exception as e:      # falta la clave del modelo, el paquete del proveedor, etc.
