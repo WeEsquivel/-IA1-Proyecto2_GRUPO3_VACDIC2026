@@ -1,7 +1,9 @@
 package catalogo
 
 import (
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -47,6 +49,7 @@ type Contenido struct {
 	Productos  []Producto
 	Fragmentos []Fragmento
 	Documentos []Documento
+	Huella     string
 }
 
 func Normalizar(s string) string {
@@ -81,12 +84,19 @@ func Cargar(dir string) (*Contenido, error) {
 		return nil, err
 	}
 	sort.Strings(archivos)
+	huella := sha256.New()
+	tabla, err := os.ReadFile(filepath.Join(dir, NombreCatalogo))
+	if err != nil {
+		return nil, err
+	}
+	huella.Write(tabla)
 	for _, ruta := range archivos {
 		datos, err := os.ReadFile(ruta)
 		if err != nil {
 			return nil, err
 		}
 		nombre := filepath.Base(ruta)
+		fmt.Fprintf(huella, "%s\n%s", nombre, datos)
 		id := strings.TrimSuffix(nombre, ".md")
 		texto := string(datos)
 		fragmentos := partir(nombre, id, texto)
@@ -97,6 +107,7 @@ func Cargar(dir string) (*Contenido, error) {
 		c.Documentos = append(c.Documentos, Documento{ID: id, Titulo: titulo, Tipo: "politica", Texto: texto})
 		c.Fragmentos = append(c.Fragmentos, fragmentos...)
 	}
+	c.Huella = hex.EncodeToString(huella.Sum(nil))
 	return c, nil
 }
 
@@ -129,16 +140,15 @@ func leerProductos(ruta string) ([]Producto, error) {
 		return ""
 	}
 	var productos []Producto
-	linea := 1
 	for {
 		fila, err := lector.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
-		linea++
 		if err != nil {
-			return nil, fmt.Errorf("catálogo, fila %d: %w", linea, err)
+			return nil, fmt.Errorf("catálogo: %w", err)
 		}
+		linea, _ := lector.FieldPos(0)
 		nombre := campo(fila, "producto")
 		if nombre == "" {
 			continue
