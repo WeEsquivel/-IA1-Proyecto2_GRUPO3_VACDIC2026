@@ -1,0 +1,34 @@
+# docker compose --env-file ../../../.env up -d --build
+services:
+  medicina:
+    build: ../../servidores/medicina
+    restart: on-failure
+    environment:
+      PUERTO: "8001"
+      JWT_SECRETO: ${JWT_SECRETO:?Falta JWT_SECRETO en el .env}
+      BD_MCP_URL: ${BD_MCP_URL:?Falta BD_MCP_URL en el .env}
+      BD_VISTA_INVENTARIO: ${BD_VISTA_INVENTARIO:-v_inventario_actual}
+      BD_VISTA_CATALOGO: ${BD_VISTA_CATALOGO:-v_catalogo}
+      ORIGENES_PERMITIDOS: ${ORIGENES_PERMITIDOS:-}
+    ports:
+      - "8001:8001"
+
+  soporte:
+    build: ../../servidores/soporte
+    restart: on-failure
+    environment:
+      PUERTO: "8002"
+      JWT_SECRETO: ${JWT_SECRETO:?Falta JWT_SECRETO en el .env}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      UMBRAL_SIMILITUD: ${UMBRAL_SIMILITUD:-0.6}
+      UMBRAL_POLITICAS: ${UMBRAL_POLITICAS:-0.66}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../../servidores/soporte/catalogo:/app/catalogo:ro
+      - indice_soporte:/app/indice_vectorial
+    ports:
+      - "8002:8002"
+
+volumes:
+  indice_soporte:
