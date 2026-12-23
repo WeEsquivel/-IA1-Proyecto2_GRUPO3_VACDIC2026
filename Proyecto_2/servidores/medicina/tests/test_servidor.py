@@ -1,5 +1,7 @@
 import json
+from urllib.parse import quote
 
+import pytest
 from conftest import INVENTARIO, llamar, peticiones_bd, token
 
 
@@ -179,3 +181,28 @@ def test_alternativa_no_ofrece_combinados_contraindicados(url_medicina):
     })
     assert not r.isError
     assert "Antigripal" not in r.content[0].text
+
+
+@pytest.mark.parametrize("nombre", ["COVID-19", "Resfriado común"])
+def test_recomendar_por_el_nombre_visible(url_medicina, nombre):
+    r = llamar_tool(url_medicina, "recomendar_medicamento", {"diagnostico": nombre, **PACIENTE})
+    assert not r.isError
+
+
+@pytest.mark.parametrize("nombre, principio", [
+    ("Suero de rehidratación oral", "suero_oral"),
+    ("Hidróxido de aluminio y magnesio", "hidroxido_aluminio_magnesio"),
+])
+def test_ficha_por_el_nombre_visible(url_medicina, nombre, principio):
+    ficha = llamar(url_medicina, lambda s: s.read_resource(f"medicina://medicamentos/{quote(nombre)}"))
+    assert json.loads(ficha.contents[0].text)["medicamento"] == principio
+
+
+def test_interacciones_pide_dos_distintos(url_medicina):
+    r = llamar_tool(url_medicina, "verificar_interacciones", {"medicamentos": ["ibuprofeno", "Ibuprofeno"]})
+    assert datos(r)["codigo"] == "ARGUMENTO_INVALIDO"
+
+
+def test_las_tools_solo_leen(url_medicina):
+    herramientas = llamar(url_medicina, lambda s: s.list_tools())
+    assert all(t.annotations.readOnlyHint for t in herramientas.tools)
