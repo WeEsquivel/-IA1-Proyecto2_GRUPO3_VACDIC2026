@@ -2,6 +2,7 @@
 
 Ejecutar desde Proyecto_2/robotin:   streamlit run app/main.py
 """
+import asyncio
 import os
 import sys
 import time
@@ -13,8 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # para importa
 import streamlit as st
 from dotenv import load_dotenv
 
+from app.agente import crear_agente
 from app.auth import ErrorAutenticacion, autenticar
-from app.chat import responder
 from app.config import ETIQUETAS_ROL, ErrorConfiguracion, cargar_roles, cargar_servidores
 from app.mcp_cliente import consultar_tarjetas
 from app.tokens import ErrorToken, TokenDeSesion
@@ -45,19 +46,15 @@ def configuracion():
     return servidores, cargar_roles(servidores=servidores)
 
 
-@st.cache_resource(show_spinner=False)
-def modelo_de_lenguaje():
-    from app.llm import crear_modelo
-    return crear_modelo()
-
-
 def modelo_en_uso() -> str:
-    proveedor, modelo = os.getenv("LLM_PROVEEDOR", "—"), os.getenv("LLM_MODELO", "—")
-    return f"{proveedor} / {modelo}"
+    texto = f"{os.getenv('LLM_PROVEEDOR', '—')} / {os.getenv('LLM_MODELO', '—')}"
+    if os.getenv("LLM_RESPALDO_PROVEEDOR") and os.getenv("LLM_RESPALDO_MODELO"):
+        texto += f" (respaldo: {os.getenv('LLM_RESPALDO_PROVEEDOR')} / {os.getenv('LLM_RESPALDO_MODELO')})"
+    return texto
 
 
 def cerrar_sesion() -> None:
-    for clave in ("sesion", "token", "mensajes", "trazas", "estado_tarjetas"):
+    for clave in ("sesion", "token", "mensajes", "historial", "agente", "trazas", "estado_tarjetas"):
         st.session_state.pop(clave, None)
 
 
@@ -100,7 +97,8 @@ def pantalla_login() -> None:
         st.error(str(e))
         return
 
-    st.session_state.update(sesion=sesion, token=token, mensajes=[], trazas=[], estado_tarjetas=None, fallos=0)
+    st.session_state.update(sesion=sesion, token=token, mensajes=[], historial=[], agente=None, trazas=[],
+                            estado_tarjetas=None, fallos=0)
     registrar("sesión", f"Ingreso de {sesion.usuario} (rol {sesion.rol}); token firmado, vigencia {os.getenv('JWT_EXPIRA_MINUTOS') or 5} min")
     st.rerun()
 
@@ -116,6 +114,7 @@ def actualizar_estado(sesion, servidores, roles) -> None:
 
 def pedir_actualizacion() -> None:
     st.session_state.estado_tarjetas = None
+    st.session_state.agente = None          # se vuelve a armar con las tarjetas que estén en línea
 
 
 def panel_lateral(sesion) -> None:
@@ -143,10 +142,26 @@ def panel_lateral(sesion) -> None:
         st.button("Cerrar sesión", on_click=cerrar_sesion)
 
 
-def pestaña_chat() -> None:
+def obtener_agente(sesion, servidores, roles):
+    if st.session_state.get("agente") is None:
+        agente, caidas = crear_agente(sesion, st.session_state.token, servidores, roles,
+                                      al_evento=lambda e: registrar(e.tipo, e.detalle, e.ms))
+        st.session_state.agente = agente
+        for tarjeta, motivo in caidas.items():
+            registrar("error", f"Sin herramientas de {tarjeta}: {motivo}")
+    return st.session_state.agente
+
+
+def mostrar_mensaje(m: dict) -> None:
+    st.markdown(m["content"])
+    if m.get("herramientas"):
+        st.caption("🔧 Herramientas usadas: " + " → ".join(m["herramientas"]))
+
+
+def pestaña_chat(sesion, servidores, roles) -> None:
     for m in st.session_state.mensajes:
         with st.chat_message(m["role"]):
-            st.markdown(m["content"])
+            mostrar_mensaje(m)
     pregunta = st.chat_input("Escribe tu mensaje")
     if not pregunta:
         return
@@ -155,14 +170,18 @@ def pestaña_chat() -> None:
         st.markdown(pregunta)
     with st.chat_message("assistant"):
         with st.spinner("Pensando..."):
+            herramientas = []
             try:
-                texto, ms = responder(modelo_de_lenguaje(), st.session_state.mensajes)
-                registrar("modelo", f"Respuesta de {modelo_en_uso()}", ms)
-            except Exception as e:      # límite de uso, sin conexión, clave ausente...
-                texto = "No pude contactar al modelo de lenguaje. Revisa tu conexión y la configuración e inténtalo de nuevo."
-                registrar("error", f"{type(e).__name__}: {str(e)[:150]}")
-        st.markdown(texto)
-    st.session_state.mensajes.append({"role": "assistant", "content": texto})
+                agente = obtener_agente(sesion, servidores, roles)
+                resultado = asyncio.run(agente.responder(st.session_state.historial, pregunta))
+                st.session_state.historial = resultado.mensajes
+                texto, herramientas = resultado.texto, resultado.herramientas_usadas
+            except Exception as e:      # falta la clave del modelo, el paquete del proveedor, etc.
+                texto = "No pude iniciar el asistente. Revisa la configuración del modelo de lenguaje (.env) e inténtalo de nuevo."
+                registrar("error", f"{type(e).__name__}: {str(e)[:200]}")
+        respuesta = {"role": "assistant", "content": texto, "herramientas": herramientas}
+        mostrar_mensaje(respuesta)
+    st.session_state.mensajes.append(respuesta)
 
 
 def pestaña_trazas() -> None:
@@ -197,7 +216,7 @@ def pantalla_principal(sesion) -> None:
     st.caption(f"Sesión de {sesion.usuario} · {ETIQUETAS_ROL[sesion.rol]}")
     chat, tarjetas, trazas = st.tabs(["Chat", "Tarjetas", "Trazas"])
     with chat:
-        pestaña_chat()
+        pestaña_chat(sesion, servidores, roles)
     with tarjetas:
         pestaña_tarjetas()
     with trazas:
