@@ -64,8 +64,8 @@ Los puertos son fijos y salen de [`contratos.md`](contratos.md). El host es la d
 | Servidor | Capturas | Estado |
 |---|---|---|
 | Ejemplo Clima | Conexión, tool, resource y prompt (más abajo) | Hechas en la computadora del integrante de DevOps |
-| Medicina | Pendiente | Cuando el servidor esté listo |
-| Soporte | Pendiente | Cuando el servidor esté listo |
+| Medicina | Tools, resources, prompts y llamadas (sección 5) | Hechas |
+| Soporte | Tools, resources, prompts y llamadas (sección 5) | Hechas |
 | Marketing | Pendiente | Cuando el servidor esté listo |
 | Base de datos | Pendiente | Cuando el servidor esté listo |
 | Citas | Pendiente | Cuando el servidor esté listo |
@@ -100,3 +100,79 @@ npx @modelcontextprotocol/inspector --web --transport http --server-url http://l
 
 - [ ] Una tool con argumentos **inválidos** (`temperatura` con `ciudad = narnia`, que responde con un error).
 - [ ] La conexión **desde otra computadora** de la red del grupo, con la URL que apunta a la dirección de Tailscale de quien corre el servidor.
+
+## 5. Medicina y Soporte
+
+Medicina se abre en `http://localhost:8001/mcp` y Soporte en `http://localhost:8002/mcp`. Los dos piden token. Se firma con el `JWT_SECRETO` del `.env` y dura cinco minutos.
+
+```powershell
+python -c "import os,time,jwt;print(jwt.encode({'sub':'prueba','rol':'gerente','exp':int(time.time())+300},os.environ['JWT_SECRETO'],algorithm='HS256'))"
+```
+
+### Medicina
+
+**Tools.**
+
+![Tools de Medicina](img/Inspector/medicina_tools.png)
+
+**Resources.**
+
+![Resources de Medicina](img/Inspector/medicina_resources.png)
+
+**Prompts.**
+
+![Prompts de Medicina](img/Inspector/medicina_prompts.png)
+
+**Esquema de una tool.**
+
+![Esquema de una tool de Medicina](img/Inspector/medicina_tool_esquema.png)
+
+**Llamada válida.**
+
+![Llamada válida de Medicina](img/Inspector/medicina_llamada_existencias.png)
+
+**Llamada inválida.**
+
+![Llamada inválida de Medicina](img/Inspector/medicina_tool_invalida.png)
+
+**Resource.**
+
+![Resource de Medicina](img/Inspector/medicina_resource.png)
+
+**Prompt.**
+
+![Prompt de Medicina](img/Inspector/medicina_prompt.png)
+
+### Soporte
+
+**Tools.**
+
+![Tools de Soporte](img/Inspector/soporte_tools.png)
+
+**Resources.**
+
+![Resources de Soporte](img/Inspector/soporte_resources.png)
+
+**Prompts.**
+
+![Prompts de Soporte](img/Inspector/soporte_prompts.png)
+
+**Esquema de una tool.**
+
+![Esquema de una tool de Soporte](img/Inspector/soporte_tool_esquema.png)
+
+**Llamada válida.**
+
+![Llamada válida de Soporte](img/Inspector/soporte_llamada_precio.png)
+
+**Llamada inválida.**
+
+![Llamada inválida de Soporte](img/Inspector/soporte_tool_invalida.png)
+
+**Resource.**
+
+![Resource de Soporte](img/Inspector/soporte_resource.png)
+
+**Prompt.**
+
+![Prompt de Soporte](img/Inspector/soporte_prompt.png)
