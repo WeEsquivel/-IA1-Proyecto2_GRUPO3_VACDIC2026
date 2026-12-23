@@ -1,4 +1,5 @@
 """Lectura y validación de roles.yaml y servers.yaml."""
+import os
 from pathlib import Path
 
 import yaml
@@ -25,9 +26,18 @@ def _leer_yaml(ruta: Path) -> dict:
     return datos
 
 
+def _ruta_servidores() -> Path:
+    """config/servers.yaml, o el archivo indicado en SERVERS_YAML (relativo a Proyecto_2/robotin)."""
+    indicada = os.getenv("SERVERS_YAML")
+    if not indicada:
+        return RAIZ / "config" / "servers.yaml"
+    ruta = Path(indicada)
+    return ruta if ruta.is_absolute() else RAIZ / ruta
+
+
 def cargar_servidores(ruta: Path | None = None) -> dict:
     """Devuelve {'servidores': {clave: {url, nombre}}, 'tiempos': {...}}."""
-    datos = _leer_yaml(ruta or RAIZ / "config" / "servers.yaml")
+    datos = _leer_yaml(ruta or _ruta_servidores())
     servidores = datos.get("servidores")
     if not isinstance(servidores, dict) or not servidores:
         raise ErrorConfiguracion("servers.yaml necesita la sección 'servidores'.")
