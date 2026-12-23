@@ -1,0 +1,98 @@
+# Variables de entorno (el modelo es .env.example, que sí se sube)
+.env
+.env.*
+!.env.example
+
+# Credenciales de Google (cuenta de servicio u OAuth)
+credentials.json
+**/credentials.json
+client_secret*.json
+**/client_secret*.json
+service-account*.json
+**/service-account*.json
+*-credentials*.json
+google-credentials*
+token.json
+**/token.json
+# Solo el "token" de la raíz. NUNCA la línea "token" a secas: ignoraría carpetas
+# como cmd/token (código fuente de los servidores).
+/token
+
+# Llaves y certificados
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+secrets/
+**/secrets/
+
+# Overrides locales de Docker Compose (pueden traer contraseñas)
+docker-compose.override.yml
+compose.override.yml
+
+# ============================================================
+# Python
+# ============================================================
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ============================================================
+# Node.js / TypeScript
+# ============================================================
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# ============================================================
+# Go
+# ============================================================
+*.exe
+*.test
+*.out
+bin/
+
+datos/
+data/
+**/datos_practica/
+*.csv
+*.parquet
+*.dump
+*.backup
+pgdata/
+postgres-data/
+*.sqlite
+*.db
+
+# Índice vectorial local del RAG (se regenera con reindexar_catalogo)
+**/indice_vectorial/
+**/.chromem/
+
+# Salida de herramientas de análisis
+graphify-out/
+
+# ============================================================
+# Sistema operativo y editores
+# ============================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.log
