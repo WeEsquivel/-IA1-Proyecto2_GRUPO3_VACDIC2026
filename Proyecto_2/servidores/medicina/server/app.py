@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from functools import wraps
@@ -14,6 +15,8 @@ from .errores import ErrorTool, resultado_error
 from .existencias import ClienteBaseDatos
 
 registro = logging.getLogger("medicina")
+
+AVISO = "Esta orientación no sustituye la valoración de un profesional de la salud."
 
 mcp = FastMCP(
     "medicina",
@@ -196,6 +199,52 @@ async def sugerir_alternativa(
         raise ErrorTool("NO_DISPONIBLE", "No hay alternativas seguras con existencias en esa sucursal.")
     return {"medicamento": nombre, "sucursal": destino,
             "mismo_principio": mismo_principio, "otras_opciones": otras}
+
+
+@mcp.resource("medicina://enfermedades", mime_type="application/json")
+def recurso_enfermedades() -> str:
+    """Enfermedades de la base de conocimiento con sus criterios de diagnóstico y de exclusión."""
+    return json.dumps(motor.enfermedades(), ensure_ascii=False)
+
+
+@mcp.resource("medicina://signos-alarma", mime_type="application/json")
+def recurso_signos_alarma() -> str:
+    """Signos de alarma y a dónde referir en cada caso."""
+    return json.dumps(motor.signos_alarma(), ensure_ascii=False)
+
+
+@mcp.resource("medicina://medicamentos/{principio_activo}", mime_type="application/json")
+def recurso_medicamento(principio_activo: str) -> str:
+    """Ficha completa de un medicamento"""
+    ficha = motor.ficha(v.normalizar(principio_activo))
+    if not ficha.get("encontrado"):
+        raise ValueError("Ese principio activo no está en la base de conocimiento de Medicina.")
+    return json.dumps(ficha, ensure_ascii=False)
+
+
+@mcp.prompt()
+def consulta_paciente(sintomas: str, edad: str, sucursal: str) -> str:
+    """Guía para encadenar diagnóstico, recomendación y existencias."""
+    return (
+        f"Paciente de {edad} años con estos síntomas: {sintomas}. Sucursal: {sucursal}.\n"
+        "1. Llama a diagnosticar. Si hay signo de alarma, refiere al médico o a emergencias y no recomiendes nada más.\n"
+        "2. Si no hay alarma, llama a recomendar_medicamento con el diagnóstico más probable.\n"
+        "3. Con cada medicamento seguro, llama a revisar_existencias en la sucursal indicada.\n"
+        "4. Si no hay existencias, llama a sugerir_alternativa.\n"
+        "Usa solo las dosis que devuelven las tools y no inventes ninguna. "
+        f"Cierra con este aviso: {AVISO}"
+    )
+
+
+@mcp.prompt()
+def revisar_tratamiento(medicamentos_actuales: str) -> str:
+    """Guía para revisar el tratamiento actual de un paciente."""
+    return (
+        f"Medicamentos actuales del paciente: {medicamentos_actuales}.\n"
+        "Llama a verificar_interacciones con esa lista y explica cada riesgo encontrado, "
+        "ordenado de mayor a menor gravedad. Si no hay interacciones, dilo con claridad. "
+        f"Cierra con este aviso: {AVISO}"
+    )
 
 
 def _con_argumentos_invalidos(manejador):
