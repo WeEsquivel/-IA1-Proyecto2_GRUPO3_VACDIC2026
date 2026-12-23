@@ -1,0 +1,5 @@
+mcp>=1.30,<2
+janus-swi==1.5.3
+PyJWT>=2.8,<3
+uvicorn>=0.30
+pytest>=8
