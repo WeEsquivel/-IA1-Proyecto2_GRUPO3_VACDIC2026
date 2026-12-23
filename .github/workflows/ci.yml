@@ -288,14 +288,20 @@ jobs:
               -f "$f"
           fi
 
-      - name: Ejecutar citas.sql
+      # Base de Citas: scripts 00 a 02 del auxiliar, luego citas.sql del grupo y,
+      # al final, 03_verificar.sql, que debe mostrar 4 filas OK.
+      - name: Cargar la base de Citas (00 a 02, citas.sql y 03)
         if: steps.hay.outputs.sql == 'true'
         run: |
-          f="${RAIZ}/bases/citas/citas.sql"
-          if [ -f "$f" ]; then
-            psql -v ON_ERROR_STOP=1 -h localhost -p 5433 -U postgres -d citas \
-              -v citas_pw="$ROBOTIN_CITAS_PASSWORD" \
-              -f "$f"
+          d="${RAIZ}/bases/citas"
+          if [ -f "${d}/citas.sql" ]; then
+            P="psql -v ON_ERROR_STOP=1 -h localhost -p 5433 -U postgres"
+            $P -d postgres -f "${d}/00_crear_base.sql"
+            $P -d citas -f "${d}/01_esquema.sql"
+            $P -d citas -f "${d}/02_datos_ejemplo.sql"
+            $P -d citas -v citas_pw="$ROBOTIN_CITAS_PASSWORD" -f "${d}/citas.sql"
+            $P -d citas -f "${d}/03_verificar.sql" | tee /tmp/verificar.txt
+            test "$(grep -cE '\| OK *$' /tmp/verificar.txt)" = "4"
           fi
 
       - uses: actions/setup-python@v5

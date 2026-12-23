@@ -8,7 +8,7 @@ require (
 )
 
 require (
-	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/philippgille/chromem-go v0.7.0
 	github.com/segmentio/asm v1.1.3 // indirect
