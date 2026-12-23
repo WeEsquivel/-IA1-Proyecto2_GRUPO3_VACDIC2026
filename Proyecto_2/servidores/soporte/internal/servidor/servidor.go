@@ -136,6 +136,8 @@ func (s *Servicio) Nuevo(rol string) *mcp.Server {
 		})
 	}
 
+	s.recursos(srv)
+	s.prompts(srv)
 	return srv
 }
 
