@@ -49,6 +49,8 @@ alias_med(aspirina, acido_acetilsalicilico).
 alias_med(acetilsalicilico, acido_acetilsalicilico).
 alias_med(sales_de_rehidratacion, suero_oral).
 alias_med(sales_rehidratacion, suero_oral).
+alias_med(suero_de_rehidratacion_oral, suero_oral).
+alias_med(hidroxido_de_aluminio_y_magnesio, hidroxido_aluminio_magnesio).
 alias_med(penicilinas, penicilina).
 alias_med(aines, aine).
 alias_med(antiinflamatorios_no_esteroideos, aine).
@@ -84,6 +86,7 @@ sinonimo_enfermedad(alergia, alergia_estacional).
 sinonimo_enfermedad(diabetes, diabetes_tipo_2).
 sinonimo_enfermedad(rinitis_alergica, alergia_estacional).
 sinonimo_enfermedad(covid, covid19).
+sinonimo_enfermedad(covid_19, covid19).
 sinonimo_enfermedad(resfriado, resfriado_comun).
 sinonimo_enfermedad(intoxicacion, intoxicacion_alimentaria).
 sinonimo_enfermedad(gastroenteritis, gastroenteritis_viral).
@@ -650,7 +653,7 @@ p_alternativas(Med0, Edad, Embarazo0, Alergias0, Actuales0, Resultado) :-
     atomos(Alergias0, A1), maplist(med_canonico, A1, Alergias),
     atomos(Actuales0, C1), maplist(med_canonico, C1, Actuales),
     (   medicamento(Med, _)
-    ->  findall(Alt-Enf, (indicado(Enf, Med), indicado(Enf, Alt), Alt \== Med), Pares0),
+    ->  findall(Alt-Enf, (indicado(Enf, Med), indicado(Enf, Alt), Alt \== Med, misma_funcion(Med, Alt)), Pares0),
         sort(Pares0, Pares),
         findall(Alt, member(Alt-_, Pares), Alts0),
         sort(Alts0, Alts),
@@ -665,6 +668,20 @@ p_alternativas(Med0, Edad, Embarazo0, Alergias0, Actuales0, Resultado) :-
         Resultado = _{ conocido: true, medicamento: Med, alternativas: Lista }
     ;   Resultado = _{ conocido: false, medicamento: Med, alternativas: [] }
     ).
+
+% una alternativa debe servir para lo mismo
+misma_funcion(A, B) :- funcion(_, Meds), memberchk(A, Meds), memberchk(B, Meds), !.
+
+funcion(analgesico, [paracetamol, ibuprofeno, naproxeno, acido_acetilsalicilico]).
+funcion(antitusivo, [dextrometorfano]).
+funcion(descongestionante, [fenilefrina, pseudoefedrina]).
+funcion(estomacal, [omeprazol, hidroxido_aluminio_magnesio]).
+funcion(antibiotico, [amoxicilina, azitromicina]).
+funcion(antialergico, [loratadina, cetirizina]).
+funcion(rehidratacion, [suero_oral]).
+funcion(antidiarreico, [loperamida]).
+funcion(antidiabetico, [metformina]).
+funcion(antiparasitario, [metronidazol]).
 
 % consultas para los resources
 

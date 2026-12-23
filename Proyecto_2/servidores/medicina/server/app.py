@@ -3,10 +3,11 @@ import logging
 import os
 from functools import wraps
 from typing import Any
+from urllib.parse import unquote
 
 import uvicorn
 from mcp.server.fastmcp import FastMCP
-from mcp.types import CallToolRequest, ServerResult
+from mcp.types import CallToolRequest, ServerResult, ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 
 from . import motor, validacion as v
@@ -26,6 +27,7 @@ mcp = FastMCP(
 )
 
 base_datos = ClienteBaseDatos()
+LECTURA = ToolAnnotations(readOnlyHint=True, idempotentHint=True)
 
 
 def con_errores(funcion):
@@ -54,7 +56,7 @@ def datos_paciente(edad, peso_kg, embarazo, alergias, medicamentos_actuales):
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=LECTURA)
 @con_errores
 async def diagnosticar(
     sintomas: list[str],
@@ -70,7 +72,7 @@ async def diagnosticar(
     return motor.diagnosticar(lista, p["edad"], p["embarazo"])
 
 
-@mcp.tool()
+@mcp.tool(annotations=LECTURA)
 @con_errores
 async def recomendar_medicamento(
     diagnostico: str,
@@ -91,12 +93,12 @@ async def recomendar_medicamento(
     return resultado
 
 
-@mcp.tool()
+@mcp.tool(annotations=LECTURA)
 @con_errores
 async def verificar_interacciones(medicamentos: list[str]) -> dict[str, Any]:
     """Pares de medicamentos que interactúan"""
     lista = v.principios(medicamentos, "medicamentos", obligatoria=True)
-    if len(lista) < 2:
+    if len(set(lista)) < 2:
         raise ErrorTool("ARGUMENTO_INVALIDO", "Se necesitan al menos dos medicamentos.")
     return motor.interacciones(lista)
 
@@ -125,7 +127,7 @@ def _apto(principio: str | None, p: dict) -> bool:
     return True
 
 
-@mcp.tool()
+@mcp.tool(annotations=LECTURA)
 @con_errores
 async def revisar_existencias(medicamento: str, sucursal: str | None = None) -> dict[str, Any]:
     """Unidades disponibles en una sucursal o en todas"""
@@ -147,7 +149,7 @@ async def revisar_existencias(medicamento: str, sucursal: str | None = None) -> 
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=LECTURA)
 @con_errores
 async def sugerir_alternativa(
     medicamento: str,
@@ -179,7 +181,8 @@ async def sugerir_alternativa(
                 mismo_principio.append(fila)
 
     otras = []
-    for componente in v.principios(sorted(principios_activos), "principio_activo"):
+    componentes = {c for p in principios_activos for c in v.principios([p], "principio_activo")}
+    for componente in sorted(componentes):
         resultado = motor.alternativas(componente, p["edad"], p["embarazo"], p["alergias"], p["actuales"])
         for alterna in resultado["alternativas"]:
             filas = [
@@ -216,7 +219,7 @@ def recurso_signos_alarma() -> str:
 @mcp.resource("medicina://medicamentos/{principio_activo}", mime_type="application/json")
 def recurso_medicamento(principio_activo: str) -> str:
     """Ficha completa de un medicamento"""
-    ficha = motor.ficha(v.normalizar(principio_activo))
+    ficha = motor.ficha(v.normalizar(unquote(principio_activo)))
     if not ficha.get("encontrado"):
         raise ValueError("Ese principio activo no está en la base de conocimiento de Medicina.")
     return json.dumps(ficha, ensure_ascii=False)
