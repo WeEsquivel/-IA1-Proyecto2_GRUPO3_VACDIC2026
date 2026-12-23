@@ -1,0 +1,11 @@
+# Dependencias de Robotín.
+streamlit>=1.40
+langchain-core>=1.0
+langchain-ollama
+langchain-groq
+langchain-google-genai
+python-dotenv
+PyYAML
+PyJWT
+bcrypt
+psycopg[binary]>=3.1

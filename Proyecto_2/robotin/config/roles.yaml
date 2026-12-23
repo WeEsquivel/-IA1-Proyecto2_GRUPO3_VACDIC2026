@@ -1,0 +1,19 @@
+# Tarjetas y tools que cada rol recibe (docs/contratos.md, sección 6 · Figura 5 del enunciado).
+# Una tool que no aparece aquí para el rol NUNCA llega al modelo de lenguaje.
+cliente:
+  soporte:    [buscar_producto, consultar_precio, consultar_politica, buscar_en_internet]
+  base_datos: [listar_vistas, describir_vista, consultar]
+  citas:      [listar_servicios, consultar_disponibilidad, agendar_cita, mis_citas, cancelar_cita]
+  marketing:  [productos_relacionados]
+farmaceutico:
+  medicina:   [diagnosticar, recomendar_medicamento, verificar_interacciones, revisar_existencias, sugerir_alternativa]
+  soporte:    [buscar_producto, consultar_precio, consultar_politica, buscar_en_internet]
+  base_datos: [listar_vistas, describir_vista, consultar]
+  citas:      [listar_servicios, consultar_disponibilidad, agendar_cita, cancelar_cita, agenda_sucursal, registrar_asistencia]
+  marketing:  [productos_relacionados]
+gerente:
+  medicina:   [diagnosticar, recomendar_medicamento, verificar_interacciones, revisar_existencias, sugerir_alternativa]
+  soporte:    [buscar_producto, consultar_precio, consultar_politica, reindexar_catalogo, buscar_en_internet]
+  base_datos: [listar_vistas, describir_vista, consultar, explicar_consulta]
+  citas:      [listar_servicios, consultar_disponibilidad, agenda_sucursal]
+  marketing:  [evaluar_k, segmentar_clientes, describir_segmento, segmento_de_cliente, riesgo_abandono, clientes_en_riesgo, productos_relacionados, proponer_campana]
