@@ -262,16 +262,21 @@ jobs:
         if: steps.hay.outputs.sql == 'true'
         run: which psql || sudo apt-get install -y postgresql-client
 
-      # Si el esquema y los datos de práctica del tutor se guardan como un script
-      # propio (esquema.sql), se ejecuta antes de roles.sql, porque las vistas y
-      # los GRANT necesitan las tablas.
-      - name: Crear esquema de la farmacia (si existe esquema.sql)
+      # Carga el esquema y los datos de práctica antes de roles.sql, porque las
+      # vistas y los GRANT necesitan las tablas.
+      - name: Crear esquema y cargar datos de la farmacia
         if: steps.hay.outputs.sql == 'true'
         run: |
-          f="${RAIZ}/bases/farmacia/esquema.sql"
-          if [ -f "$f" ]; then
-            psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d farmacia -f "$f"
+          d="${RAIZ}/bases/farmacia"
+          if [ -f "${d}/01_esquema.sql" ]; then
+            psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d farmacia -f "${d}/01_esquema.sql"
+            if [ -f "${d}/02_datos_ejemplo.sql" ]; then
+              psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d farmacia -f "${d}/02_datos_ejemplo.sql"
+            fi
+          elif [ -f "${d}/esquema.sql" ]; then
+            psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d farmacia -f "${d}/esquema.sql"
           fi
+
 
       # roles.sql y citas.sql reciben las contraseñas por variables de psql
       # (en el script: :'cliente_pw' ...), no escritas en el archivo.
