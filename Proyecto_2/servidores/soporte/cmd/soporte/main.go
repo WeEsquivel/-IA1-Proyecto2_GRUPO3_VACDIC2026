@@ -38,7 +38,7 @@ func main() {
 	}
 
 	if !servicio.Indice.Listo() {
-		log.Print("el índice no existe; se construye ahora")
+		log.Print("no hay índice del catálogo actual; se construye ahora")
 		if _, err := servicio.Indice.Reindexar(context.Background()); err != nil {
 			log.Printf("no se pudo construir el índice: %v. Ejecute «soporte reindexar» cuando Ollama esté disponible", err)
 		}

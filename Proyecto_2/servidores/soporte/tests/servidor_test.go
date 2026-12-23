@@ -11,6 +11,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"robotin/soporte/internal/indice"
 )
 
 func codigoHTTP(t *testing.T, url, autorizacion string) (int, string) {
@@ -193,6 +195,10 @@ func TestArgumentosInvalidos(t *testing.T) {
 		{"buscar_producto", map[string]any{"consulta": "ibuprofeno", "limite": 50}},
 		{"consultar_precio", map[string]any{"producto": strings.Repeat("a", 300)}},
 		{"consultar_politica", map[string]any{"tema": ""}},
+		{"consultar_precio", map[string]any{}},
+		{"consultar_precio", map[string]any{"producto": nil}},
+		{"buscar_producto", map[string]any{"consulta": "ibuprofeno", "limite": "dos"}},
+		{"consultar_politica", map[string]any{"pregunta": "horarios"}},
 	}
 	for _, caso := range casos {
 		r := llamar(t, s, caso.tool, caso.args)
@@ -271,5 +277,47 @@ func TestResourcesYPrompts(t *testing.T) {
 	p, err := s.GetPrompt(ctx, &mcp.GetPromptParams{Name: "comparar_productos", Arguments: map[string]string{"producto_a": "Aspirina", "producto_b": "Ibuprofeno"}})
 	if err != nil || !strings.Contains(p.Messages[0].Content.(*mcp.TextContent).Text, "Aspirina") {
 		t.Errorf("prompt: %v %v", p, err)
+	}
+}
+
+func TestSoloReindexarModificaDatos(t *testing.T) {
+	url, _ := iniciar(t)
+	lista, err := conectar(t, url, tokenDe(t, "gerente")).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range lista.Tools {
+		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint == (tool.Name == "reindexar_catalogo") {
+			t.Errorf("%s: anotación incorrecta: %+v", tool.Name, tool.Annotations)
+		}
+	}
+}
+
+func TestIndiceDeOtroCatalogoNoSeReutiliza(t *testing.T) {
+	dir, guardado := catalogoTemporal(t), t.TempDir()
+	abrir := func(modelo string) *indice.Indice {
+		idx, err := indice.Abrir(dir, guardado, embeberSimulado{}, modelo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return idx
+	}
+	if _, err := abrir("simulado").Reindexar(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !abrir("simulado").Listo() {
+		t.Fatal("el índice guardado debía servir")
+	}
+	if abrir("otro").Listo() {
+		t.Error("con otro modelo debía reconstruirse")
+	}
+	escribir(t, dir, "catalogo.csv", catalogoPrueba+"\nCrema para manos,tubo 50 ml,cuidado personal,Genfar,22.00,no\n")
+	idx := abrir("simulado")
+	if idx.Listo() {
+		t.Error("con otro catálogo debía reconstruirse")
+	}
+	productos := idx.Contenido().Productos
+	if fila := productos[len(productos)-1].Fila; fila != 13 {
+		t.Errorf("la fila citada debe ser la del archivo: %d", fila)
 	}
 }
