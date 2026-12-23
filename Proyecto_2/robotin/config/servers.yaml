@@ -1,0 +1,12 @@
+# Direcciones de los servidores MCP (docs/contratos.md, secciones 1 y 5).
+# Los nombres robotin-intN son los de la red Tailscale del grupo (docs/red-tailscale.md).
+# Las direcciones viven SOLO aquí, nunca en el código.
+servidores:
+  medicina:   { url: "http://robotin-int1:8001/mcp", nombre: "Medicina" }
+  soporte:    { url: "http://robotin-int1:8002/mcp", nombre: "Soporte al cliente" }
+  marketing:  { url: "http://robotin-int2:8003/mcp", nombre: "Marketing" }
+  base_datos: { url: "http://robotin-int2:8004/mcp", nombre: "Base de datos" }
+  citas:      { url: "http://robotin-int3:8005/mcp", nombre: "Citas" }
+tiempos:
+  conexion_s: 3     # para decidir "en línea" o "caído"
+  llamada_s: 30
