@@ -1,0 +1,11 @@
+# Para desarrollar solo, con los servidores simulados (python -m simulados) en esta computadora.
+# Uso: SERVERS_YAML=config/servers.local.yaml streamlit run app/main.py
+servidores:
+  medicina:   { url: "http://127.0.0.1:8001/mcp", nombre: "Medicina" }
+  soporte:    { url: "http://127.0.0.1:8002/mcp", nombre: "Soporte al cliente" }
+  marketing:  { url: "http://127.0.0.1:8003/mcp", nombre: "Marketing" }
+  base_datos: { url: "http://127.0.0.1:8004/mcp", nombre: "Base de datos" }
+  citas:      { url: "http://127.0.0.1:8005/mcp", nombre: "Citas" }
+tiempos:
+  conexion_s: 3
+  llamada_s: 30
