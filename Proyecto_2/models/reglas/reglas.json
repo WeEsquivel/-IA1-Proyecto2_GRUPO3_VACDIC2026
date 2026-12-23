@@ -1,0 +1,346 @@
+{
+  "generado": "2026-12-23T01:56:34+00:00",
+  "parametros": {
+    "nivel": "producto",
+    "algoritmo": "fpgrowth",
+    "soporte_min": 0.005,
+    "confianza_min": 0.2,
+    "largo_max": 3,
+    "orden": "confianza",
+    "canastas": 6100
+  },
+  "items": {
+    "1": {
+      "nombre": "Aspirina",
+      "productos": [
+        1
+      ],
+      "requiere_receta": false,
+      "precio": 28.0,
+      "costo": 15.0
+    },
+    "10": {
+      "nombre": "Omeprazol",
+      "productos": [
+        10
+      ],
+      "requiere_receta": false,
+      "precio": 40.0,
+      "costo": 14.0
+    },
+    "11": {
+      "nombre": "Amoxicilina",
+      "productos": [
+        11
+      ],
+      "requiere_receta": true,
+      "precio": 55.0,
+      "costo": 20.0
+    },
+    "12": {
+      "nombre": "Loratadina",
+      "productos": [
+        12
+      ],
+      "requiere_receta": false,
+      "precio": 16.0,
+      "costo": 6.0
+    },
+    "13": {
+      "nombre": "Metformina",
+      "productos": [
+        13
+      ],
+      "requiere_receta": true,
+      "precio": 35.0,
+      "costo": 12.0
+    },
+    "14": {
+      "nombre": "Bloqueador solar",
+      "productos": [
+        14
+      ],
+      "requiere_receta": false,
+      "precio": 120.0,
+      "costo": 60.0
+    },
+    "15": {
+      "nombre": "Suero Antigamma",
+      "productos": [
+        15
+      ],
+      "requiere_receta": true,
+      "precio": 250.0,
+      "costo": 120.0
+    },
+    "16": {
+      "nombre": "Simbiolax",
+      "productos": [
+        16
+      ],
+      "requiere_receta": true,
+      "precio": 180.0,
+      "costo": 80.0
+    },
+    "17": {
+      "nombre": "Vibranium-C",
+      "productos": [
+        17
+      ],
+      "requiere_receta": false,
+      "precio": 45.0,
+      "costo": 20.0
+    },
+    "18": {
+      "nombre": "Multiversina",
+      "productos": [
+        18
+      ],
+      "requiere_receta": false,
+      "precio": 25.0,
+      "costo": 9.0
+    },
+    "19": {
+      "nombre": "Latverina",
+      "productos": [
+        19
+      ],
+      "requiere_receta": true,
+      "precio": 300.0,
+      "costo": 140.0
+    },
+    "2": {
+      "nombre": "Ácido acetilsalicílico",
+      "productos": [
+        2
+      ],
+      "requiere_receta": false,
+      "precio": 12.0,
+      "costo": 5.0
+    },
+    "3": {
+      "nombre": "Acetaminofén",
+      "productos": [
+        3
+      ],
+      "requiere_receta": false,
+      "precio": 10.0,
+      "costo": 4.0
+    },
+    "4": {
+      "nombre": "Ibuprofeno",
+      "productos": [
+        4
+      ],
+      "requiere_receta": false,
+      "precio": 15.0,
+      "costo": 6.0
+    },
+    "5": {
+      "nombre": "Antigripal",
+      "productos": [
+        5
+      ],
+      "requiere_receta": false,
+      "precio": 35.0,
+      "costo": 16.0
+    },
+    "6": {
+      "nombre": "Jarabe para la tos",
+      "productos": [
+        6
+      ],
+      "requiere_receta": false,
+      "precio": 45.0,
+      "costo": 22.0
+    },
+    "7": {
+      "nombre": "Pañuelos desechables",
+      "productos": [
+        7
+      ],
+      "requiere_receta": false,
+      "precio": 14.0,
+      "costo": 6.0
+    },
+    "8": {
+      "nombre": "Vitamina C",
+      "productos": [
+        8
+      ],
+      "requiere_receta": false,
+      "precio": 38.0,
+      "costo": 17.0
+    },
+    "9": {
+      "nombre": "Suero oral",
+      "productos": [
+        9
+      ],
+      "requiere_receta": false,
+      "precio": 9.0,
+      "costo": 3.5
+    }
+  },
+  "mas_vendidos": [
+    "5",
+    "3",
+    "7",
+    "8",
+    "4",
+    "6",
+    "9",
+    "10",
+    "13",
+    "12",
+    "1",
+    "2",
+    "14",
+    "11",
+    "18",
+    "17",
+    "15",
+    "16",
+    "19"
+  ],
+  "reglas": [
+    {
+      "antecedentes": [
+        "18"
+      ],
+      "consecuentes": [
+        "9"
+      ],
+      "soporte": 0.029836,
+      "confianza": 0.758333,
+      "lift": 8.044928
+    },
+    {
+      "antecedentes": [
+        "9"
+      ],
+      "consecuentes": [
+        "18"
+      ],
+      "soporte": 0.029836,
+      "confianza": 0.316522,
+      "lift": 8.044928
+    },
+    {
+      "antecedentes": [
+        "17"
+      ],
+      "consecuentes": [
+        "8"
+      ],
+      "soporte": 0.02623,
+      "confianza": 0.761905,
+      "lift": 6.875176
+    },
+    {
+      "antecedentes": [
+        "8"
+      ],
+      "consecuentes": [
+        "17"
+      ],
+      "soporte": 0.02623,
+      "confianza": 0.236686,
+      "lift": 6.875176
+    },
+    {
+      "antecedentes": [
+        "7"
+      ],
+      "consecuentes": [
+        "5"
+      ],
+      "soporte": 0.128197,
+      "confianza": 0.945586,
+      "lift": 4.260028
+    },
+    {
+      "antecedentes": [
+        "5"
+      ],
+      "consecuentes": [
+        "7"
+      ],
+      "soporte": 0.128197,
+      "confianza": 0.577548,
+      "lift": 4.260028
+    },
+    {
+      "antecedentes": [
+        "6"
+      ],
+      "consecuentes": [
+        "5"
+      ],
+      "soporte": 0.089836,
+      "confianza": 0.908789,
+      "lift": 4.094251
+    },
+    {
+      "antecedentes": [
+        "5"
+      ],
+      "consecuentes": [
+        "6"
+      ],
+      "soporte": 0.089836,
+      "confianza": 0.404727,
+      "lift": 4.094251
+    }
+  ],
+  "combos": [
+    {
+      "items": [
+        "17",
+        "8"
+      ],
+      "nombres": [
+        "Vibranium-C",
+        "Vitamina C"
+      ],
+      "soporte": 0.02623,
+      "confianza": 0.761905,
+      "lift": 6.875176,
+      "margen_unitario": 46.0,
+      "puntaje": 316.2581,
+      "requiere_receta": false
+    },
+    {
+      "items": [
+        "18",
+        "9"
+      ],
+      "nombres": [
+        "Multiversina",
+        "Suero oral"
+      ],
+      "soporte": 0.029836,
+      "confianza": 0.758333,
+      "lift": 8.044928,
+      "margen_unitario": 21.5,
+      "puntaje": 172.9659,
+      "requiere_receta": false
+    },
+    {
+      "items": [
+        "6",
+        "5"
+      ],
+      "nombres": [
+        "Jarabe para la tos",
+        "Antigripal"
+      ],
+      "soporte": 0.089836,
+      "confianza": 0.908789,
+      "lift": 4.094251,
+      "margen_unitario": 42.0,
+      "puntaje": 171.9585,
+      "requiere_receta": false
+    }
+  ]
+}
