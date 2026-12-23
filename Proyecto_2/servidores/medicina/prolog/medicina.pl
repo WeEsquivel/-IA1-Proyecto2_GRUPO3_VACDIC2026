@@ -653,7 +653,7 @@ p_alternativas(Med0, Edad, Embarazo0, Alergias0, Actuales0, Resultado) :-
     atomos(Alergias0, A1), maplist(med_canonico, A1, Alergias),
     atomos(Actuales0, C1), maplist(med_canonico, C1, Actuales),
     (   medicamento(Med, _)
-    ->  findall(Alt-Enf, (indicado(Enf, Med), indicado(Enf, Alt), Alt \== Med), Pares0),
+    ->  findall(Alt-Enf, (indicado(Enf, Med), indicado(Enf, Alt), Alt \== Med, misma_funcion(Med, Alt)), Pares0),
         sort(Pares0, Pares),
         findall(Alt, member(Alt-_, Pares), Alts0),
         sort(Alts0, Alts),
@@ -668,6 +668,20 @@ p_alternativas(Med0, Edad, Embarazo0, Alergias0, Actuales0, Resultado) :-
         Resultado = _{ conocido: true, medicamento: Med, alternativas: Lista }
     ;   Resultado = _{ conocido: false, medicamento: Med, alternativas: [] }
     ).
+
+% una alternativa debe servir para lo mismo
+misma_funcion(A, B) :- funcion(_, Meds), memberchk(A, Meds), memberchk(B, Meds), !.
+
+funcion(analgesico, [paracetamol, ibuprofeno, naproxeno, acido_acetilsalicilico]).
+funcion(antitusivo, [dextrometorfano]).
+funcion(descongestionante, [fenilefrina, pseudoefedrina]).
+funcion(estomacal, [omeprazol, hidroxido_aluminio_magnesio]).
+funcion(antibiotico, [amoxicilina, azitromicina]).
+funcion(antialergico, [loratadina, cetirizina]).
+funcion(rehidratacion, [suero_oral]).
+funcion(antidiarreico, [loperamida]).
+funcion(antidiabetico, [metformina]).
+funcion(antiparasitario, [metronidazol]).
 
 % consultas para los resources
 

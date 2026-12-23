@@ -206,3 +206,8 @@ def test_interacciones_pide_dos_distintos(url_medicina):
 def test_las_tools_solo_leen(url_medicina):
     herramientas = llamar(url_medicina, lambda s: s.list_tools())
     assert all(t.annotations.readOnlyHint for t in herramientas.tools)
+
+
+def test_alternativa_no_ofrece_receta_por_venta_libre(url_medicina):
+    r = llamar_tool(url_medicina, "sugerir_alternativa", {"medicamento": "ibuprofeno", "sucursal": "Zona 10", **PACIENTE})
+    assert {o["principio_activo"] for o in r.structuredContent["otras_opciones"]} == {"paracetamol"}
