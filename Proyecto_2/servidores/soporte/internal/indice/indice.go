@@ -82,6 +82,7 @@ type Meta struct {
 	Productos  int       `json:"productos"`
 	Fragmentos int       `json:"fragmentos"`
 	Documentos int       `json:"documentos"`
+	Huella     string    `json:"huella"`
 }
 
 type Hallazgo struct {
@@ -114,7 +115,7 @@ func Abrir(catalogoDir, indiceDir string, emb Embedder, modelo string) (*Indice,
 	i := &Indice{catalogoDir: catalogoDir, dir: indiceDir, emb: emb, modelo: modelo, db: db, contenido: contenido}
 	if datos, err := os.ReadFile(filepath.Join(indiceDir, archivoMeta)); err == nil {
 		var m Meta
-		if json.Unmarshal(datos, &m) == nil && i.db.GetCollection(coleccionProductos, nil) != nil {
+		if json.Unmarshal(datos, &m) == nil && m.Modelo == modelo && m.Huella == contenido.Huella && i.db.GetCollection(coleccionProductos, nil) != nil {
 			i.meta = &m
 		}
 	}
@@ -192,7 +193,8 @@ func (i *Indice) Reindexar(ctx context.Context) (Meta, error) {
 		}
 	}
 	meta := Meta{Modelo: i.modelo, Construido: time.Now().UTC().Truncate(time.Second),
-		Productos: len(productos), Fragmentos: len(politicas), Documentos: len(contenido.Documentos)}
+		Productos: len(productos), Fragmentos: len(politicas), Documentos: len(contenido.Documentos),
+		Huella: contenido.Huella}
 	datos, _ := json.MarshalIndent(meta, "", "  ")
 	if err := os.WriteFile(filepath.Join(i.dir, archivoMeta), datos, 0o644); err != nil {
 		return Meta{}, err

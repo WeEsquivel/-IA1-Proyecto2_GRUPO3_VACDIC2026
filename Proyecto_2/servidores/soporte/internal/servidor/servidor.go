@@ -59,6 +59,17 @@ func texto(v any) string {
 	return b.String()
 }
 
+// los argumentos que rechaza el SDK también salen como JSON
+func argumentosEnJSON(siguiente mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, metodo string, req mcp.Request) (mcp.Result, error) {
+		res, err := siguiente(ctx, metodo, req)
+		if r, ok := res.(*mcp.CallToolResult); ok && err == nil && r.IsError && r.StructuredContent == nil {
+			return fallo("ARGUMENTO_INVALIDO", "Argumentos inválidos o faltantes. Revise el nombre y el tipo de cada uno."), nil
+		}
+		return res, err
+	}
+}
+
 func bitacora(req *mcp.CallToolRequest, tool string) {
 	if info := req.Extra.TokenInfo; info != nil {
 		log.Printf("tool=%s sub=%s rol=%s", tool, info.UserID, autenticacion.RolDe(info))
@@ -130,12 +141,14 @@ func (s *Servicio) Nuevo(rol string) *mcp.Server {
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "reindexar_catalogo",
 			Description: "Vuelve a leer el catálogo y los documentos y reconstruye el índice. Modifica el índice: pide confirmación.",
+			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false},
 		}, func(ctx context.Context, req *mcp.CallToolRequest, in entradaReindexar) (*mcp.CallToolResult, any, error) {
 			bitacora(req, "reindexar_catalogo")
 			return s.reindexar(ctx, in), nil, nil
 		})
 	}
 
+	srv.AddReceivingMiddleware(argumentosEnJSON)
 	s.recursos(srv)
 	s.prompts(srv)
 	return srv
