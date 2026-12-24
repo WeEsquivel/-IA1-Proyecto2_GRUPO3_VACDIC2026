@@ -10,7 +10,7 @@ Las respuestas son datos fijos (simulacro).
 """
 import json
 import re
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import jwt
 import mcp.types as types
@@ -80,7 +80,7 @@ class AutenticacionASGI:
 def _coincide(plantilla: str, uri: str) -> dict | None:
     patron = "^" + re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^/]+)", re.escape(plantilla)) + "$"
     m = re.match(patron, uri)
-    return m.groupdict() if m else None
+    return {k: unquote(v) for k, v in m.groupdict().items()} if m else None
 
 
 class ServidorSimulado(FastMCP):
