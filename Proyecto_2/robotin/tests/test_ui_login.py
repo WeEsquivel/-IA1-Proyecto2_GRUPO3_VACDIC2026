@@ -113,3 +113,30 @@ def test_actualizar_estado_vuelve_a_consultar(servers_yaml_local):
     boton.click()
     at.run()
     assert len(at.session_state["trazas"]) > antes
+
+
+def test_chat_con_el_agente_usa_la_herramienta_y_la_muestra(monkeypatch):
+    from app import agente as ag
+    from tests.test_agente import ModeloGuionado, dice, llama
+
+    modelo = ModeloGuionado(llama("consultar_precio", producto="paracetamol"), dice("El paracetamol cuesta Q12.50."))
+    monkeypatch.setattr(ag, "_crear", lambda p, m: (modelo, "prueba / modelo"))
+    at = entrar(abrir(), "cliente15", "demo-clave-123")
+    at.chat_input[0].set_value("¿Cuánto cuesta el paracetamol?").run()
+    assert not at.exception
+    textos = [m.value for m in at.chat_message[1].markdown] if len(at.chat_message) > 1 else []
+    assert any("Q12.50" in t for t in textos)
+    assert any("consultar_precio" in c.value for c in at.chat_message[1].caption)
+    tipos = [t["tipo"] for t in at.session_state["trazas"]]
+    assert "tool" in tipos and "modelo" in tipos
+
+
+def test_el_chat_avisa_si_no_hay_modelo_configurado(monkeypatch):
+    from app import agente as ag
+    monkeypatch.setattr(ag, "_crear", lambda p, m: (_ for _ in ()).throw(RuntimeError("Falta GROQ_API_KEY")))
+    monkeypatch.delenv("LLM_RESPALDO_PROVEEDOR", raising=False)
+    at = entrar(abrir(), "cliente15", "demo-clave-123")
+    at.chat_input[0].set_value("Hola").run()
+    assert not at.exception
+    assert any("No pude iniciar el asistente" in m.value for m in at.chat_message[1].markdown)
+    assert any(t["tipo"] == "error" for t in at.session_state["trazas"])

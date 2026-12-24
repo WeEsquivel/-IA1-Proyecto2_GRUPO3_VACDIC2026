@@ -1,5 +1,7 @@
 # Robotín (cliente MCP y agente)
 
+**Responsable:** Integrante 4
+
 Python. Aplicación Streamlit con inicio de sesión por rol, agente LangChain/LangGraph, token JWT por sesión, panel de trazas, bitácora, panel de recursos, menú de prompts y confirmación de acciones.
 
 Subcarpetas:
@@ -20,7 +22,10 @@ Subcarpetas:
 | Descubrimiento de tools, resources y prompts por rol | Hecho (se muestra en la pestaña "Tarjetas") |
 | Filtro de tools por rol según `roles.yaml` y prefijo de tarjeta si hay nombres repetidos (`app/herramientas.py`) | Hecho |
 | Servidores MCP simulados para desarrollar y probar sin depender de los demás | Hecho (`simulados/`) |
-| Agente con herramientas, panel de recursos, menú de prompts, confirmación de acciones, bitácora | Pendiente |
+| Agente LangGraph multiturno: elige tarjeta y herramienta, encadena varias, respeta el rol y no inventa datos (`app/agente.py`) | Hecho |
+| Modelo principal con respaldo automático si falla (límite de uso, sin internet) | Hecho |
+| Acciones que modifican datos (✎): se bloquean mientras no haya confirmación del usuario | Hecho el bloqueo; la confirmación en pantalla queda pendiente |
+| Panel de recursos, menú de prompts, confirmación en pantalla, bitácora | Pendiente |
 
 ## Cómo ejecutarlo
 
@@ -41,7 +46,8 @@ streamlit run app/main.py
 | `JWT_SECRETO` | Firma de tokens: 32 caracteres o más, el mismo en Robotín y los servidores |
 | `JWT_EXPIRA_MINUTOS` | Vigencia del token, de 1 a 5 (por defecto 5) |
 | `FARMACIA_DB_HOST`, `FARMACIA_DB_PUERTO`, `FARMACIA_DB_NOMBRE`, `ROBOTIN_AUTH_PASSWORD` | Base de la farmacia, con el usuario `robotin_auth`, solo para el inicio de sesión |
-| `LLM_PROVEEDOR`, `LLM_MODELO` y la clave del proveedor | Modelo de lenguaje (ver `docs/modelos-llm.md`) |
+| `LLM_PROVEEDOR`, `LLM_MODELO` y la clave del proveedor | Modelo de lenguaje principal (ver `docs/modelos-llm.md`) |
+| `LLM_RESPALDO_PROVEEDOR`, `LLM_RESPALDO_MODELO` | Opcional: modelo de respaldo si el principal falla (por ejemplo `ollama` y `llama3.1:latest`) |
 | `SERVERS_YAML` | Opcional: otro archivo de direcciones (por defecto `config/servers.yaml`) |
 | `AUTH_MODO` | `bd` (por defecto) o `demo` |
 | `AUTH_DEMO_CLAVE` | Solo con `AUTH_MODO=demo`: contraseña de las cuentas de práctica |
@@ -63,6 +69,14 @@ SERVERS_YAML=config/servers.local.yaml streamlit run app/main.py
 ```
 
 Cuando los servidores reales estén listos, basta quitar `SERVERS_YAML` y usar `config/servers.yaml` (nombres `robotin-intN` de la red Tailscale). Una prueba comprueba que el catálogo simulado coincide con `roles.yaml`, así que si el contrato cambia, hay que cambiar ambos.
+
+## Cómo funciona el agente
+
+1. Al primer mensaje se construye el agente del usuario: se conecta a las tarjetas de su rol, obtiene sus herramientas (solo las de `roles.yaml`) y arma el prompt con su rol, sucursal y la fecha (`config/prompts/agente.txt`).
+2. Por cada pregunta, el modelo decide si responde directo o usa una herramienta; si la usa, ve el resultado y decide si necesita otra (máximo 8 vueltas).
+3. Si el modelo principal falla, responde el de respaldo y queda en la pestaña "Trazas".
+4. Una tool que modifica datos (anunciada con `readOnlyHint: false`) no se ejecuta sin confirmación del usuario. La confirmación en pantalla llega con el issue de trazas y confirmación; mientras tanto el agente le explica al usuario que la acción está pendiente.
+5. La identidad (`cliente_id`, `sucursal_id`) nunca la decide el modelo: viaja en el token y la aplican los servidores.
 
 ## Pruebas
 
