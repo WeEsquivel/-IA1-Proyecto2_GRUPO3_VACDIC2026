@@ -1,4 +1,5 @@
 """Prueba de la pantalla de inicio de sesión con el motor de pruebas de Streamlit."""
+import json
 from pathlib import Path
 
 import pytest
@@ -140,3 +141,133 @@ def test_el_chat_avisa_si_no_hay_modelo_configurado(monkeypatch):
     assert not at.exception
     assert any("No pude iniciar el asistente" in m.value for m in at.chat_message[1].markdown)
     assert any(t["tipo"] == "error" for t in at.session_state["trazas"])
+
+
+# ---------------------------------------------------------------- confirmación de acciones (#43)
+def _modelo_de_cita():
+    from tests.test_agente import ModeloGuionado, dice, llama
+    return ModeloGuionado(
+        llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
+        dice("Listo, tu cita quedó agendada."))
+
+
+def _pedir_cita(monkeypatch):
+    from app import agente as ag
+    modelo = _modelo_de_cita()
+    monkeypatch.setattr(ag, "_crear", lambda p, m: (modelo, "prueba / modelo"))
+    at = entrar(abrir(), "cliente15", "demo-clave-123")
+    at.chat_input[0].set_value("Agéndame una cita de consulta general").run()
+    return at
+
+
+def test_la_accion_espera_la_confirmacion_y_bloquea_el_chat(monkeypatch):
+    at = _pedir_cita(monkeypatch)
+    assert not at.exception
+    assert at.session_state["pendiente"] is not None
+    assert at.chat_input[0].disabled
+    assert any("necesita tu confirmación" in m.value for m in at.markdown)
+    assert at.button(key="confirmar") is not None and at.button(key="cancelar") is not None
+    assert not any(t["tipo"] == "tool" for t in at.session_state["trazas"])      # aún no se ejecutó nada
+
+
+def test_confirmar_ejecuta_la_accion(monkeypatch):
+    at = _pedir_cita(monkeypatch)
+    at.button(key="confirmar").click()
+    at.run()
+    assert not at.exception
+    assert at.session_state["pendiente"] is None and not at.chat_input[0].disabled
+    assert at.session_state["mensajes"][-1]["content"] == "Listo, tu cita quedó agendada."
+    assert at.session_state["mensajes"][-1]["herramientas"] == ["agendar_cita"]
+    tipos = [(t["tipo"], t["estado"]) for t in at.session_state["trazas"]]
+    assert ("confirmación", "ok") in tipos and ("tool", "ok") in tipos
+
+
+def test_cancelar_no_ejecuta_la_accion(monkeypatch):
+    from app import agente as ag
+    from tests.test_agente import ModeloGuionado, dice, llama
+    modelo = ModeloGuionado(llama("cancelar_cita", cita_id=101), dice("Entendido, la cita sigue vigente."))
+    monkeypatch.setattr(ag, "_crear", lambda p, m: (modelo, "prueba / modelo"))
+    at = entrar(abrir(), "cliente15", "demo-clave-123")
+    at.chat_input[0].set_value("Cancela mi cita").run()
+    at.button(key="cancelar").click()
+    at.run()
+    assert at.session_state["pendiente"] is None
+    assert at.session_state["mensajes"][-1]["content"] == "Entendido, la cita sigue vigente."
+    assert at.session_state["mensajes"][-1]["herramientas"] == []
+    assert not any(t["tipo"] == "tool" and t["estado"] == "ok" for t in at.session_state["trazas"])
+    assert any(t["tipo"] == "confirmación" and t["estado"] == "error" and "Cancelada" in t["detalle"] for t in at.session_state["trazas"])
+
+
+# ---------------------------------------------------------------- trazas y bitácora
+def test_el_panel_de_trazas_registra_tarjeta_tool_argumentos_resultado_y_tiempo(monkeypatch):
+    from app import agente as ag
+    from tests.test_agente import ModeloGuionado, dice, llama
+    modelo = ModeloGuionado(llama("consultar_precio", producto="paracetamol"), dice("Cuesta Q12.50."))
+    monkeypatch.setattr(ag, "_crear", lambda p, m: (modelo, "prueba / modelo"))
+    at = entrar(abrir(), "cliente15", "demo-clave-123")
+    at.chat_input[0].set_value("¿Cuánto cuesta el paracetamol?").run()
+    fila = next(t for t in at.session_state["trazas"] if t["tipo"] == "tool")
+    assert fila["tarjeta"] == "soporte" and fila["herramienta"] == "consultar_precio"
+    assert "paracetamol" in fila["argumentos"] and "12.5" in fila["detalle"]
+    assert fila["ms"] is not None and fila["estado"] == "ok"
+
+
+def test_la_bitacora_guarda_mensaje_rol_tool_y_error(monkeypatch):
+    from app import agente as ag
+    from app import bitacora
+    from tests.test_agente import ModeloGuionado, dice, llama
+    modelo = ModeloGuionado(llama("consultar_precio"), dice("Necesito el producto."))      # sin argumentos => error del servidor
+    monkeypatch.setattr(ag, "_crear", lambda p, m: (modelo, "prueba / modelo"))
+    at = entrar(abrir(), "cliente15", "demo-clave-123")
+    at.chat_input[0].set_value("¿Cuánto cuesta?").run()
+    entradas = bitacora.leer()
+    assert any(e["tipo"] == "sesión" and e["usuario"] == "cliente15" for e in entradas)
+    assert any(e["tipo"] == "mensaje" and e["detalle"] == "¿Cuánto cuesta?" and e["rol"] == "cliente" for e in entradas)
+    assert any(e["tipo"] == "tool" and e["tool"] == "consultar_precio" and e["error"] for e in entradas)
+
+
+def test_los_intentos_fallidos_quedan_en_la_bitacora():
+    from app import bitacora
+    entrar(abrir(), "gerente", "mala")
+    assert any(e["tipo"] == "sesión" and e["error"] and e["usuario"] == "gerente" for e in bitacora.leer())
+    assert "mala" not in json.dumps(bitacora.leer())                           # nunca la contraseña
+
+
+def _usuarios_en_bitacora(at):
+    tabla = next(d.value for d in at.dataframe if "fecha" in d.value.columns)
+    return set(tabla["usuario"].dropna())
+
+
+def test_cada_usuario_ve_solo_su_bitacora_y_el_gerente_ve_todo():
+    from app import bitacora
+    bitacora.registrar("mensaje", "de otra persona", usuario="farm.zona1", rol="farmaceutico")
+    cliente = entrar(abrir(), "cliente15", "demo-clave-123")
+    assert _usuarios_en_bitacora(cliente) == {"cliente15"}
+    gerente = entrar(abrir(), "gerente", "demo-clave-123")
+    assert {"farm.zona1", "gerente"} <= _usuarios_en_bitacora(gerente)
+
+
+# ---------------------------------------------------------------- tolerancia a fallos (#44)
+def test_aviso_cuando_una_tarjeta_esta_caida(monkeypatch, tmp_path):
+    import yaml
+    contenido = yaml.safe_load(open(Path(APP).parent.parent / "config" / "servers.local.yaml", encoding="utf-8"))
+    contenido["servidores"]["medicina"]["url"] = "http://127.0.0.1:9/mcp"
+    ruta = tmp_path / "servers.yaml"
+    ruta.write_text(yaml.safe_dump(contenido, allow_unicode=True), encoding="utf-8")
+    monkeypatch.setenv("SERVERS_YAML", str(ruta))
+    at = entrar(abrir(), "gerente", "demo-clave-123")
+    assert any("Sin conexión con: Medicina" in w.value for w in at.warning)
+    assert not at.exception
+
+
+def test_si_fallan_los_dos_modelos_la_app_sigue_en_pie(monkeypatch):
+    from app import agente as ag
+    from tests.test_agente import Limite, ModeloGuionado
+    monkeypatch.setattr(ag, "_crear", lambda p, m: (ModeloGuionado(Limite("429")), "groq / x"))
+    at = entrar(abrir(), "cliente15", "demo-clave-123")
+    at.chat_input[0].set_value("Hola").run()
+    assert not at.exception
+    assert "No pude contactar al modelo" in at.session_state["mensajes"][-1]["content"]
+    assert any(t["tipo"] == "error" for t in at.session_state["trazas"])
+    at.chat_input[0].set_value("¿Sigues ahí?").run()                           # y se puede seguir escribiendo
+    assert not at.exception and len(at.session_state["mensajes"]) == 4
