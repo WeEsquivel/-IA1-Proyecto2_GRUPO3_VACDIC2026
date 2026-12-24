@@ -105,14 +105,59 @@ def test_una_tool_que_el_rol_no_tiene_no_se_ejecuta(servidores):
     assert any(e.es_error and e.herramienta == "diagnosticar" for e in r.eventos)
 
 
-def test_accion_que_modifica_datos_se_bloquea_sin_confirmacion(servidores):
+def test_accion_que_modifica_datos_queda_pendiente_de_confirmacion(servidores):
+    modelo = ModeloGuionado(
+        llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"))
+    r = correr(armar(CLIENTE, servidores, modelo), "Agéndame una cita")
+    assert r.pendiente is not None
+    assert [a["nombre"] for a in r.pendiente.acciones] == ["agendar_cita"]
+    assert r.pendiente.acciones[0]["argumentos"]["sucursal"] == "Zona 10"
+    assert r.herramientas_usadas == []                       # nada se ejecutó en el servidor
+    assert isinstance(r.mensajes[-1], AIMessage) and r.mensajes[-1].tool_calls
+    assert not any(isinstance(m, ToolMessage) for m in r.mensajes)
+
+
+def test_confirmar_ejecuta_la_accion_y_el_modelo_responde(servidores):
     modelo = ModeloGuionado(
         llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
-        dice("Necesito que confirmes la cita."))
-    r = correr(armar(CLIENTE, servidores, modelo), "Agéndame una cita")
-    mensaje = next(m for m in r.mensajes if isinstance(m, ToolMessage))
-    assert json.loads(mensaje.content)["codigo"] == "CONFIRMACION_REQUERIDA"
-    assert r.herramientas_usadas == []                       # nada se ejecutó en el servidor
+        dice("Listo, tu cita quedó agendada."))
+    a = armar(CLIENTE, servidores, modelo)
+    r1 = correr(a, "Agéndame una cita")
+    r2 = asyncio.run(a.continuar(r1.mensajes, {r1.pendiente.acciones[0]["id"]}))
+    assert r2.pendiente is None and r2.texto == "Listo, tu cita quedó agendada."
+    assert r2.herramientas_usadas == ["agendar_cita"]
+    resultado = next(m for m in r2.mensajes if isinstance(m, ToolMessage))
+    assert json.loads(resultado.content) == {"agendada": True, "cita_id": 101, "cliente_id": 15}
+
+
+def test_cancelar_no_ejecuta_nada_y_el_modelo_lo_sabe(servidores):
+    modelo = ModeloGuionado(
+        llama("cancelar_cita", cita_id=101), dice("Entendido, no cancelé la cita."))
+    a = armar(CLIENTE, servidores, modelo)
+    r1 = correr(a, "Cancela mi cita")
+    r2 = asyncio.run(a.continuar(r1.mensajes, set()))
+    assert r2.herramientas_usadas == []
+    resultado = next(m for m in r2.mensajes if isinstance(m, ToolMessage))
+    assert json.loads(resultado.content)["codigo"] == "CANCELADA_POR_EL_USUARIO"
+    assert r2.texto == "Entendido, no cancelé la cita."
+
+
+def test_mensaje_con_una_lectura_y_una_accion_se_pausa_completo(servidores):
+    mixto = AIMessage(content="", tool_calls=[
+        {"name": "listar_servicios", "args": {}, "id": "m1"},
+        {"name": "agendar_cita", "args": {"servicio": "Vacunación", "fecha_hora": "2026-12-29T09:00", "sucursal": "Zona 1"}, "id": "m2"}])
+    modelo = ModeloGuionado(mixto, dice("Listo."))
+    a = armar(CLIENTE, servidores, modelo)
+    r1 = correr(a, "Dime los servicios y agéndame vacunación")
+    assert [x["nombre"] for x in r1.pendiente.acciones] == ["agendar_cita"]       # solo se pide confirmar la ✎
+    r2 = asyncio.run(a.continuar(r1.mensajes, {"m2"}))
+    assert sorted(m.tool_call_id for m in r2.mensajes if isinstance(m, ToolMessage)) == ["m1", "m2"]
+    assert r2.herramientas_usadas == ["listar_servicios", "agendar_cita"]
+
+
+def test_continuar_sin_accion_pendiente_falla(servidores):
+    with pytest.raises(ValueError):
+        asyncio.run(armar(CLIENTE, servidores, ModeloGuionado()).continuar([HumanMessage(content="hola")], set()))
 
 
 def test_accion_que_modifica_datos_con_confirmacion_se_ejecuta(servidores):
@@ -249,3 +294,33 @@ def test_sin_ningun_modelo_el_error_se_propaga(servidores, monkeypatch):
     monkeypatch.setattr(ag, "_crear", lambda p, m: (_ for _ in ()).throw(RuntimeError("Falta GROQ_API_KEY")))
     with pytest.raises(RuntimeError, match="GROQ_API_KEY"):
         ag.crear_agente(CLIENTE, TokenDeSesion(CLIENTE), servidores, ROLES)
+
+
+# ---------------------------------------------------------------- tolerancia a fallos (#44)
+class ModeloLento:
+    def bind_tools(self, herramientas):
+        return self
+
+    async def ainvoke(self, mensajes):
+        await asyncio.sleep(2)
+        return dice("tarde")
+
+
+def test_un_modelo_que_no_responde_a_tiempo_pasa_al_respaldo(servidores):
+    r = correr(armar(CLIENTE, servidores, ModeloLento(), respaldo=ModeloGuionado(dice("Respuesta a tiempo.")),
+                     nombre_modelo="lento", timeout_s=0.1), "Hola")
+    assert r.texto == "Respuesta a tiempo."
+    assert [e.tipo for e in r.eventos] == ["error", "respaldo"] and "TimeoutError" in r.eventos[0].detalle
+
+
+def test_los_eventos_de_tool_incluyen_el_resultado(servidores):
+    modelo = ModeloGuionado(llama("consultar_precio", producto="paracetamol"), dice("Q12.50"))
+    r = correr(armar(CLIENTE, servidores, modelo), "precio")
+    ev = next(e for e in r.eventos if e.tipo == "tool")
+    assert "12.5" in ev.resultado and ev.tarjeta == "soporte" and ev.herramienta == "consultar_precio"
+
+
+def test_el_prompt_avisa_de_las_tarjetas_caidas():
+    s = construir_sistema(CLIENTE, hoy=date(2026, 12, 22), caidas=["Medicina", "Citas"])
+    assert "Medicina, Citas" in s and "no responden" in s
+    assert "no responden" not in construir_sistema(CLIENTE, hoy=date(2026, 12, 22))

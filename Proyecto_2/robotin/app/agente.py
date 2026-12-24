@@ -4,6 +4,7 @@ Flujo (Figura 3 del enunciado): el modelo decide qué herramienta usar, se ejecu
 resultado y decide si necesita otra, hasta dar la respuesta final. Todo queda en eventos para el panel
 de trazas. Si el modelo principal falla (límite de uso, sin internet...), se usa el de respaldo.
 """
+import asyncio
 import inspect
 import json
 import os
@@ -22,6 +23,7 @@ from app.config import ETIQUETAS_ROL, RAIZ
 MAX_PASOS = 8                 # vueltas máximas al modelo por pregunta
 MAX_RESULTADO = 4000          # caracteres de un resultado de tool que ve el modelo
 MAX_HISTORIAL = 40            # mensajes que se reenvían al modelo
+TIMEOUT_MODELO_S = 60         # segundos que se espera a un modelo antes de pasar al respaldo
 PROMPT = RAIZ / "config" / "prompts" / "agente.txt"
 
 
@@ -38,6 +40,14 @@ class Evento:
     herramienta: str | None = None
     argumentos: dict | None = None
     es_error: bool = False
+    resultado: str | None = None     # texto que devolvió la herramienta (recortado)
+
+
+@dataclass
+class Pendiente:
+    """Acciones que modifican datos y esperan la confirmación del usuario."""
+    acciones: list                  # [{"id", "nombre", "argumentos", "tarjeta"}] solo las ✎
+    llamadas: list                  # todas las llamadas del mensaje del modelo
 
 
 @dataclass
@@ -47,6 +57,7 @@ class Resultado:
     eventos: list = field(default_factory=list)
     herramientas_usadas: list = field(default_factory=list)   # nombres, en orden, de las tools ejecutadas
     error: str | None = None
+    pendiente: Pendiente | None = None   # hay una acción ✎ esperando confirmación
 
 
 class Estado(TypedDict):
@@ -64,12 +75,16 @@ def texto_de(contenido) -> str:
     return str(contenido)
 
 
-def construir_sistema(sesion, hoy: date | None = None, ruta: Path = PROMPT) -> str:
+def construir_sistema(sesion, hoy: date | None = None, ruta: Path = PROMPT, caidas: list | None = None) -> str:
     sucursal = f" (sucursal {sesion.sucursal_id})" if sesion.sucursal_id else ""
-    return ruta.read_text(encoding="utf-8").format(
+    texto = ruta.read_text(encoding="utf-8").format(
         usuario=sesion.usuario, rol=ETIQUETAS_ROL[sesion.rol], sucursal=sucursal,
         fecha=(hoy or date.today()).isoformat(),
     )
+    if caidas:
+        texto += ("\n\nAviso del sistema: ahora mismo no responden estas tarjetas: " + ", ".join(caidas) +
+                  ". No uses sus herramientas; si el usuario necesita algo de ellas, dile con claridad que no están disponibles por ahora.")
+    return texto
 
 
 def recortar(mensajes: list, maximo: int = MAX_HISTORIAL) -> list:
@@ -117,14 +132,16 @@ def _modifica_datos(tool) -> bool:
 class Agente:
     def __init__(self, modelo, herramientas: list, sistema: str, *, respaldo=None, nombre_modelo: str = "modelo",
                  nombre_respaldo: str = "respaldo", tarjeta_de: dict | None = None, confirmar: Callable | None = None,
-                 al_evento: Callable | None = None, max_pasos: int = MAX_PASOS):
+                 al_evento: Callable | None = None, max_pasos: int = MAX_PASOS, timeout_s: float | None = None):
         self._tools = {t.name: t for t in herramientas}
         self._modelo = modelo.bind_tools(herramientas) if herramientas else modelo
         self._respaldo = (respaldo.bind_tools(herramientas) if herramientas else respaldo) if respaldo else None
         self._sistema, self._tarjeta_de = sistema, tarjeta_de or {}
         self._confirmar, self._al_evento, self.max_pasos = confirmar, al_evento, max_pasos
         self.nombre_modelo, self.nombre_respaldo = nombre_modelo, nombre_respaldo
+        self.timeout_s = timeout_s if timeout_s is not None else float(os.getenv("LLM_TIMEOUT_S") or TIMEOUT_MODELO_S)
         self.eventos: list[Evento] = []
+        self._pendiente: Pendiente | None = None
         self._grafo = self._construir()
 
     # -------------------------------------------------------------- eventos
@@ -137,7 +154,8 @@ class Agente:
     async def _invocar_modelo(self, mensajes):
         inicio = time.perf_counter()
         try:
-            respuesta = await self._modelo.ainvoke(mensajes)
+            async with asyncio.timeout(self.timeout_s):
+                respuesta = await self._modelo.ainvoke(mensajes)
             self._emitir(Evento("modelo", f"Respuesta de {self.nombre_modelo}", (time.perf_counter() - inicio) * 1000))
             return respuesta
         except Exception as e:      # límite de uso (429), sin conexión, clave inválida...
@@ -147,7 +165,8 @@ class Agente:
                 raise ErrorModelo(str(e)) from e
         inicio = time.perf_counter()
         try:
-            respuesta = await self._respaldo.ainvoke(mensajes)
+            async with asyncio.timeout(self.timeout_s):
+                respuesta = await self._respaldo.ainvoke(mensajes)
         except Exception as e:
             self._emitir(Evento("error", f"{self.nombre_respaldo} (respaldo) falló: {type(e).__name__}: {str(e)[:140]}",
                                 es_error=True))
@@ -163,7 +182,7 @@ class Agente:
         resultado = self._confirmar(nombre, argumentos)
         return bool(await resultado if inspect.isawaitable(resultado) else resultado)
 
-    async def _ejecutar(self, llamada: dict) -> ToolMessage:
+    async def _ejecutar(self, llamada: dict, confirmadas: set | None = None) -> ToolMessage:
         nombre, args, id_ = llamada["name"], llamada.get("args") or {}, llamada.get("id") or llamada["name"]
         tarjeta = self._tarjeta_de.get(nombre)
         tool = self._tools.get(nombre)
@@ -171,11 +190,15 @@ class Agente:
 
         if tool is None:
             contenido = _error_json("NO_ENCONTRADO", f"La herramienta '{nombre}' no está disponible para tu rol.")
-        elif _modifica_datos(tool) and not await self._confirmado(nombre, args):
-            contenido = _error_json(
-                "CONFIRMACION_REQUERIDA",
-                "Esta acción modifica datos y el usuario no la ha confirmado. No se ejecutó: "
-                "muéstrale los datos y pídele que confirme.")
+        elif _modifica_datos(tool) and not (id_ in confirmadas if confirmadas is not None else await self._confirmado(nombre, args)):
+            if confirmadas is not None:     # el usuario vio la acción y la canceló
+                contenido = _error_json("CANCELADA_POR_EL_USUARIO",
+                                        "El usuario no confirmó la acción: no se ejecutó. Dile que quedó cancelada.")
+            else:
+                contenido = _error_json(
+                    "CONFIRMACION_REQUERIDA",
+                    "Esta acción modifica datos y el usuario no la ha confirmado. No se ejecutó: "
+                    "muéstrale los datos y pídele que confirme.")
         else:
             try:
                 contenido = _a_texto(await tool.ainvoke(args))
@@ -186,7 +209,7 @@ class Agente:
         resumen = contenido if len(contenido) <= 160 else contenido[:160] + "…"
         prefijo = f"{tarjeta}." if tarjeta else ""
         self._emitir(Evento("tool", f"{prefijo}{nombre}({json.dumps(args, ensure_ascii=False)}) → {resumen}",
-                            (time.perf_counter() - inicio) * 1000, tarjeta, nombre, args, es_error))
+                            (time.perf_counter() - inicio) * 1000, tarjeta, nombre, args, es_error, contenido[:500]))
         return ToolMessage(content=contenido, tool_call_id=id_, name=nombre)
 
     # -------------------------------------------------------------- grafo
@@ -208,27 +231,44 @@ class Agente:
                                    "¿Puedes reformular o dividirla en partes más simples?")
         return {"messages": pendientes + [cierre]}
 
+    def _requiere_confirmacion(self, llamada: dict) -> bool:
+        tool = self._tools.get(llamada["name"])
+        return tool is not None and _modifica_datos(tool)
+
+    async def _nodo_pendiente(self, estado: Estado):
+        """Pausa: hay una acción ✎ y la confirma el usuario en la interfaz (ver `continuar`)."""
+        llamadas = estado["messages"][-1].tool_calls
+        acciones = [{"id": c.get("id") or c["name"], "nombre": c["name"], "argumentos": c.get("args") or {},
+                     "tarjeta": self._tarjeta_de.get(c["name"])} for c in llamadas if self._requiere_confirmacion(c)]
+        self._pendiente = Pendiente(acciones, list(llamadas))
+        return {}
+
     def _despues_del_modelo(self, estado: Estado) -> str:
-        if not getattr(estado["messages"][-1], "tool_calls", None):
+        llamadas = getattr(estado["messages"][-1], "tool_calls", None)
+        if not llamadas:
             return END
-        return "herramientas" if estado["pasos"] < self.max_pasos else "limite"
+        if estado["pasos"] >= self.max_pasos:
+            return "limite"
+        if self._confirmar is None and any(self._requiere_confirmacion(c) for c in llamadas):
+            return "pendiente"
+        return "herramientas"
 
     def _construir(self):
         g = StateGraph(Estado)
         g.add_node("modelo", self._nodo_modelo)
         g.add_node("herramientas", self._nodo_herramientas)
         g.add_node("limite", self._nodo_limite)
+        g.add_node("pendiente", self._nodo_pendiente)
         g.add_edge(START, "modelo")
-        g.add_conditional_edges("modelo", self._despues_del_modelo, ["herramientas", "limite", END])
+        g.add_conditional_edges("modelo", self._despues_del_modelo, ["herramientas", "limite", "pendiente", END])
         g.add_edge("herramientas", "modelo")
         g.add_edge("limite", END)
+        g.add_edge("pendiente", END)
         return g.compile()
 
     # -------------------------------------------------------------- uso
-    async def responder(self, historial: list, pregunta: str) -> Resultado:
-        """Responde una pregunta con el historial previo. Devuelve el historial actualizado."""
-        self.eventos = []
-        entrada = recortar(historial) + [HumanMessage(content=pregunta)]
+    async def _correr(self, entrada: list) -> Resultado:
+        self._pendiente = None
         try:
             estado = await self._grafo.ainvoke({"messages": entrada, "pasos": 0})
         except ErrorModelo as e:
@@ -236,9 +276,28 @@ class Agente:
                      "Revisa tu conexión y la configuración e inténtalo de nuevo.")
             return Resultado(texto, entrada + [AIMessage(content=texto)], list(self.eventos), [], str(e))
         mensajes = estado["messages"]
-        texto = texto_de(mensajes[-1].content).strip() or "No obtuve una respuesta del modelo. Inténtalo de nuevo."
         usadas = [e.herramienta for e in self.eventos if e.tipo == "tool" and not e.es_error]
+        if self._pendiente is not None:
+            return Resultado("Necesito tu confirmación para ejecutar esta acción.", mensajes, list(self.eventos),
+                             usadas, pendiente=self._pendiente)
+        texto = texto_de(mensajes[-1].content).strip() or "No obtuve una respuesta del modelo. Inténtalo de nuevo."
         return Resultado(texto, mensajes, list(self.eventos), usadas)
+
+    async def responder(self, historial: list, pregunta: str) -> Resultado:
+        """Responde una pregunta con el historial previo. Devuelve el historial actualizado.
+
+        Si el modelo pide una acción que modifica datos, devuelve `pendiente` y se detiene hasta `continuar`."""
+        self.eventos = []
+        return await self._correr(recortar(historial) + [HumanMessage(content=pregunta)])
+
+    async def continuar(self, historial: list, confirmadas: set) -> Resultado:
+        """Reanuda tras una confirmación: ejecuta las acciones cuyo id está en `confirmadas` (el resto se cancela)."""
+        ultimo = historial[-1] if historial else None
+        if not isinstance(ultimo, AIMessage) or not ultimo.tool_calls:
+            raise ValueError("No hay una acción pendiente en el historial.")
+        self.eventos = []
+        resultados = [await self._ejecutar(c, set(confirmadas)) for c in ultimo.tool_calls]
+        return await self._correr(list(historial) + resultados)
 
 
 # ------------------------------------------------------------------ construcción desde la configuración
@@ -271,7 +330,8 @@ def crear_agente(sesion, token, servidores: dict, roles: dict, *, confirmar=None
             raise
         modelo, nombre, respaldo, nombre_respaldo = respaldo, nombre_respaldo, None, None   # el respaldo hace de principal
 
-    agente = Agente(modelo, h.tools, construir_sistema(sesion), respaldo=respaldo, nombre_modelo=nombre,
+    caidas = [servidores["servidores"][c]["nombre"] for c in h.caidas]
+    agente = Agente(modelo, h.tools, construir_sistema(sesion, caidas=caidas), respaldo=respaldo, nombre_modelo=nombre,
                     nombre_respaldo=nombre_respaldo or "respaldo", tarjeta_de=h.tarjeta_de,
                     confirmar=confirmar, al_evento=al_evento)
     return agente, h.caidas
