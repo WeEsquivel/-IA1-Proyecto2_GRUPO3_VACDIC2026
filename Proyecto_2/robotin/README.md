@@ -24,8 +24,11 @@ Subcarpetas:
 | Servidores MCP simulados para desarrollar y probar sin depender de los demás | Hecho (`simulados/`) |
 | Agente LangGraph multiturno: elige tarjeta y herramienta, encadena varias, respeta el rol y no inventa datos (`app/agente.py`) | Hecho |
 | Modelo principal con respaldo automático si falla (límite de uso, sin internet) | Hecho |
-| Acciones que modifican datos (✎): se bloquean mientras no haya confirmación del usuario | Hecho el bloqueo; la confirmación en pantalla queda pendiente |
-| Panel de recursos, menú de prompts, confirmación en pantalla, bitácora | Pendiente |
+| Confirmación en pantalla antes de las acciones que modifican datos (✎): Confirmar o Cancelar | Hecho |
+| Panel de trazas (tarjeta, tool, argumentos, resultado, tiempo, estado) | Hecho |
+| Bitácora en archivo (fecha, usuario, rol, tipo, tool, error), sin tokens ni contraseñas | Hecho |
+| Tolerancia a fallos: tarjeta caída, tool que falla, argumentos inválidos, modelo que no responde | Hecho |
+| Panel de recursos y menú de prompts | Pendiente |
 
 ## Cómo ejecutarlo
 
@@ -49,6 +52,8 @@ streamlit run app/main.py
 | `LLM_PROVEEDOR`, `LLM_MODELO` y la clave del proveedor | Modelo de lenguaje principal (ver `docs/modelos-llm.md`) |
 | `LLM_RESPALDO_PROVEEDOR`, `LLM_RESPALDO_MODELO` | Opcional: modelo de respaldo si el principal falla (por ejemplo `ollama` y `llama3.1:latest`) |
 | `SERVERS_YAML` | Opcional: otro archivo de direcciones (por defecto `config/servers.yaml`) |
+| `BITACORA_RUTA` | Opcional: archivo de la bitácora (por defecto `logs/bitacora.jsonl`, que no se sube a Git) |
+| `LLM_TIMEOUT_S` | Opcional: segundos que se espera a un modelo antes de pasar al respaldo (por defecto 60) |
 | `AUTH_MODO` | `bd` (por defecto) o `demo` |
 | `AUTH_DEMO_CLAVE` | Solo con `AUTH_MODO=demo`: contraseña de las cuentas de práctica |
 
@@ -75,8 +80,14 @@ Cuando los servidores reales estén listos, basta quitar `SERVERS_YAML` y usar `
 1. Al primer mensaje se construye el agente del usuario: se conecta a las tarjetas de su rol, obtiene sus herramientas (solo las de `roles.yaml`) y arma el prompt con su rol, sucursal y la fecha (`config/prompts/agente.txt`).
 2. Por cada pregunta, el modelo decide si responde directo o usa una herramienta; si la usa, ve el resultado y decide si necesita otra (máximo 8 vueltas).
 3. Si el modelo principal falla, responde el de respaldo y queda en la pestaña "Trazas".
-4. Una tool que modifica datos (anunciada con `readOnlyHint: false`) no se ejecuta sin confirmación del usuario. La confirmación en pantalla llega con el issue de trazas y confirmación; mientras tanto el agente le explica al usuario que la acción está pendiente.
+4. Una tool que modifica datos (anunciada con `readOnlyHint: false`) **nunca se ejecuta sola**: el agente se pausa, la interfaz muestra la acción con sus datos exactos y el usuario elige Confirmar o Cancelar. Si cancela, el modelo recibe `CANCELADA_POR_EL_USUARIO` y se lo comunica.
 5. La identidad (`cliente_id`, `sucursal_id`) nunca la decide el modelo: viaja en el token y la aplican los servidores.
+6. Si un modelo tarda más de `LLM_TIMEOUT_S` o falla, se usa el de respaldo; si una tarjeta cae, el agente lo sabe (se le avisa en el prompt) y las demás siguen funcionando.
+
+## Trazas y bitácora
+
+- **Trazas** (pestaña): lo que pasó en tu sesión, paso a paso: conexión con cada tarjeta, llamada al modelo, cada herramienta con sus argumentos, resultado y tiempo, y las confirmaciones.
+- **Bitácora** (pestaña y archivo): cada usuario ve solo sus eventos; el gerente ve los de todos. Cualquier token que apareciera en un texto se reemplaza por `[token]`, y si el archivo no se puede escribir, Robotín sigue funcionando.
 
 ## Pruebas
 
