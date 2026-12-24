@@ -122,8 +122,6 @@ TOOLS_QUE_MODIFICAN = frozenset({"reindexar_catalogo", "agendar_cita", "cancelar
 
 
 def _modifica_datos(tool) -> bool:
-    """Una tool ✎ se anuncia con readOnlyHint = false (docs/contratos.md)."""
-    return (getattr(tool, "metadata", None) or {}).get("readOnlyHint") is False
     """Modifica datos si está en el catálogo o si el servidor anuncia readOnlyHint = false."""
     nombre = tool.name.split("__")[-1]          # quita el prefijo de tarjeta, si lo tiene
     anuncia = (getattr(tool, "metadata", None) or {}).get("readOnlyHint") is False

@@ -239,7 +239,7 @@ def resolver_decision() -> None:
     confirmadas = {a["id"] for a in pendiente.acciones} if decision else set()
     with st.spinner("Continuando..."):
         try:
-            resultado = asyncio.run(st.session_state.agente.continuar(st.session_state.historial, confirmadas))
+            resultado = ejecutar(st.session_state.agente.continuar(st.session_state.historial, confirmadas))
             aplicar_resultado(resultado)
         except Exception as e:
             registrar("error", f"No se pudo continuar: {type(e).__name__}: {str(e)[:200]}", error=True)
