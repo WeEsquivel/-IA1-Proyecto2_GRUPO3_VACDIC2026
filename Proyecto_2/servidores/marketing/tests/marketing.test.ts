@@ -1,9 +1,15 @@
 import { createHmac } from "node:crypto";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { artefactosVacios, cargarArtefactos, type ArtefactosMarketing } from "../src/artefactos.js";
+import { firmarTokenServicio, verificarToken } from "../src/autenticacion.js";
+import { cargarConfig, MODELOS_DIR_POR_DEFECTO } from "../src/config.js";
 import { crearServidorHttp } from "../src/servidor.js";
 
 const SECRETO = "secreto-de-pruebas-solo-ci-con-mas-de-32-caracteres";
@@ -29,18 +35,95 @@ async function conectarCliente(url: string, token: string): Promise<Client> {
   return client;
 }
 
-describe("Servidor Marketing MCP (hola mundo)", () => {
+describe("JWT y configuración de Marketing", () => {
+  it("firma y verifica token de servicio:marketing válido", () => {
+    const ahoraS = 1_766_000_000;
+    const token = firmarTokenServicio(SECRETO, { ahoraS, minutos: 5 });
+    const usuario = verificarToken(`Bearer ${token}`, SECRETO, ahoraS);
+    expect(usuario).toEqual({
+      sub: "servicio:marketing",
+      rol: "gerente",
+      exp: ahoraS + 300,
+    });
+  });
+
+  it("rechaza secreto corto y vigencia mayor a 5 minutos", () => {
+    const ahoraS = 1_766_000_000;
+    expect(() => firmarTokenServicio("corto")).toThrow();
+    const largo = firmarJwt({ sub: "u", rol: "gerente", exp: ahoraS + 360 });
+    expect(verificarToken(`Bearer ${largo}`, SECRETO, ahoraS)).toBeNull();
+  });
+
+  it("valida BD_MCP_URL y usa MODELOS_DIR por defecto", () => {
+    const cfg = cargarConfig({ JWT_SECRETO: SECRETO, BD_MCP_URL: "http://127.0.0.1:8004/mcp" });
+    expect(cfg.bdMcpUrl).toBe("http://127.0.0.1:8004/mcp");
+    expect(cfg.modelsDir).toBe(MODELOS_DIR_POR_DEFECTO);
+    expect(() => cargarConfig({ JWT_SECRETO: SECRETO, BD_MCP_URL: "ftp://host/mcp" })).toThrow();
+  });
+});
+
+describe("Carga de artefactos", () => {
+  it("carga las reglas reales de Proyecto_2/models y tolera abandono pendiente", async () => {
+    const artefactos = await cargarArtefactos(MODELOS_DIR_POR_DEFECTO);
+    expect(artefactos.reglas.disponible).toBe(true);
+    expect(artefactos.reglas.datos?.reglas.length).toBeGreaterThan(0);
+    expect(artefactos.reglas.metricas?.fecha_corte).toBeTruthy();
+    expect(artefactos.abandono.disponible).toBe(false);
+    expect(artefactos.abandono.motivo).toContain("modelo.onnx");
+  });
+
+  it("carga modelo.onnx cuando existe y maneja JSON corrupto sin caer", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "marketing-models-"));
+    try {
+      await mkdir(path.join(dir, "reglas"), { recursive: true });
+      await mkdir(path.join(dir, "abandono"), { recursive: true });
+      await writeFile(path.join(dir, "reglas", "reglas.json"), "{no-json", "utf8");
+      await writeFile(path.join(dir, "abandono", "modelo.onnx"), "fake-onnx", "utf8");
+      await writeFile(
+        path.join(dir, "abandono", "metrics.json"),
+        JSON.stringify({ fecha_corte: "2026-11-02", umbral: 0.42 }),
+        "utf8",
+      );
+
+      let rutaRecibida = "";
+      const artefactos = await cargarArtefactos(dir, {
+        crearSesionOnnx: async (ruta) => {
+          rutaRecibida = ruta;
+          return {
+            inputNames: ["features"],
+            outputNames: ["label", "probabilities"],
+            run: async () => ({}),
+          };
+        },
+      });
+
+      expect(artefactos.reglas.disponible).toBe(false);
+      expect(artefactos.abandono.disponible).toBe(true);
+      expect(artefactos.abandono.metricas?.umbral).toBe(0.42);
+      expect(rutaRecibida).toBe(path.join(dir, "abandono", "modelo.onnx"));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Servidor Marketing MCP", () => {
   let httpServer: Server;
   let baseUrl: string;
   let mcpUrl: string;
+  let artefactos: ArtefactosMarketing;
 
   beforeAll(async () => {
-    httpServer = crearServidorHttp({
-      host: "127.0.0.1",
-      puerto: 0,
-      jwtSecreto: SECRETO,
-      origenesPermitidos: ["http://127.0.0.1:6274"],
-    });
+    artefactos = await cargarArtefactos(MODELOS_DIR_POR_DEFECTO);
+    httpServer = crearServidorHttp(
+      {
+        host: "127.0.0.1",
+        puerto: 0,
+        jwtSecreto: SECRETO,
+        origenesPermitidos: ["http://127.0.0.1:6274"],
+      },
+      artefactos,
+    );
     await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
     const { port } = httpServer.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${port}`;
@@ -59,6 +142,7 @@ describe("Servidor Marketing MCP (hola mundo)", () => {
     ["token vencido", `Bearer ${firmarJwt({ sub: "u", rol: "gerente", exp: ahora() - 120 })}`],
     ["algoritmo none", `Bearer ${firmarJwt({ sub: "u", rol: "gerente", exp: ahora() + 300 }, SECRETO, "none")}`],
     ["rol desconocido", `Bearer ${firmarJwt({ sub: "u", rol: "admin", exp: ahora() + 300 })}`],
+    ["vigencia mayor a 5 minutos", `Bearer ${firmarJwt({ sub: "u", rol: "gerente", exp: ahora() + 360 })}`],
   ])("rechaza con 401 y WWW-Authenticate: %s", async (_caso, auth) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (auth) headers.Authorization = auth;
@@ -92,7 +176,7 @@ describe("Servidor Marketing MCP (hola mundo)", () => {
     expect(res.status).toBe(404);
   });
 
-  it("permite a cliente solo productos_relacionados y maneja error NO_ENCONTRADO", async () => {
+  it("permite a cliente solo productos_relacionados con reglas reales sin exponer costo", async () => {
     const token = firmarJwt({ sub: "cliente15", rol: "cliente", cliente_id: 15, exp: ahora() + 300 });
     const client = await conectarCliente(mcpUrl, token);
     try {
@@ -105,11 +189,13 @@ describe("Servidor Marketing MCP (hola mundo)", () => {
 
       const ok = await client.callTool({
         name: "productos_relacionados",
-        arguments: { producto: "Aspirina", limite: 2 },
+        arguments: { producto: "Antigripal", limite: 2 },
       });
       expect(ok.isError).toBeFalsy();
       const datosOk = JSON.parse((ok.content as Array<{ text: string }>)[0].text);
+      expect(datosOk.datos_simulados).toBe(false);
       expect(datosOk.relacionados.length).toBe(2);
+      expect(datosOk.relacionados[0].costo).toBeUndefined();
 
       const err = await client.callTool({
         name: "productos_relacionados",
@@ -123,7 +209,35 @@ describe("Servidor Marketing MCP (hola mundo)", () => {
     }
   });
 
-  it("expone resource y prompt para gerente", async () => {
+  it("devuelve NO_DISPONIBLE si las reglas no están cargadas", async () => {
+    const sinReglas = crearServidorHttp(
+      {
+        host: "127.0.0.1",
+        puerto: 0,
+        jwtSecreto: SECRETO,
+        origenesPermitidos: [],
+      },
+      artefactosVacios("sin reglas"),
+    );
+    await new Promise<void>((resolve) => sinReglas.listen(0, "127.0.0.1", resolve));
+    const { port } = sinReglas.address() as AddressInfo;
+    const token = firmarJwt({ sub: "cliente15", rol: "cliente", cliente_id: 15, exp: ahora() + 300 });
+    const client = await conectarCliente(`http://127.0.0.1:${port}/mcp`, token);
+    try {
+      const res = await client.callTool({
+        name: "productos_relacionados",
+        arguments: { producto: "Antigripal" },
+      });
+      expect(res.isError).toBe(true);
+      const datos = JSON.parse((res.content as Array<{ text: string }>)[0].text);
+      expect(datos.codigo).toBe("NO_DISPONIBLE");
+    } finally {
+      await client.close();
+      await new Promise<void>((resolve, reject) => sinReglas.close((err) => (err ? reject(err) : resolve())));
+    }
+  });
+
+  it("expone resource con reglas reales y prompt para gerente", async () => {
     const token = firmarJwt({ sub: "gerente", rol: "gerente", exp: ahora() + 300 });
     const client = await conectarCliente(mcpUrl, token);
     try {
@@ -131,7 +245,9 @@ describe("Servidor Marketing MCP (hola mundo)", () => {
       expect(resources.map((r) => r.uri)).toContain("marketing://reglas-asociacion");
 
       const recurso = await client.readResource({ uri: "marketing://reglas-asociacion" });
-      expect(recurso.contents[0]).toBeTruthy();
+      const contenido = JSON.parse((recurso.contents[0] as { text: string }).text);
+      expect(contenido.disponible).toBe(true);
+      expect(contenido.reglas.length).toBeGreaterThan(0);
 
       const { prompts } = await client.listPrompts();
       expect(prompts.map((p) => p.name)).toContain("plan_de_campanas");
