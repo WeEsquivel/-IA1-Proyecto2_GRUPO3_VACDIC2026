@@ -12,6 +12,12 @@ def secreto_jwt(monkeypatch):
     monkeypatch.setenv("JWT_SECRETO", SECRETO)
 
 
+@pytest.fixture(autouse=True)
+def bitacora_temporal(monkeypatch, tmp_path):
+    """Ninguna prueba escribe en la bitácora real."""
+    monkeypatch.setenv("BITACORA_RUTA", str(tmp_path / "bitacora.jsonl"))
+
+
 @pytest.fixture(scope="session")
 def simulados():
     with ServidoresSimulados(SECRETO) as s:

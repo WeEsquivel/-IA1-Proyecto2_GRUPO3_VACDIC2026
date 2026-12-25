@@ -16,6 +16,7 @@ from app.mcp_cliente import explicar_error
 class ResultadoHerramientas:
     tools: list = field(default_factory=list)      # herramientas de LangChain listas para el agente
     caidas: dict = field(default_factory=dict)     # {tarjeta: motivo} de las tarjetas que no respondieron
+    tarjeta_de: dict = field(default_factory=dict)  # {nombre de la tool que ve el modelo: tarjeta}
 
 
 async def herramientas_del_rol_async(cliente, rol: str, roles: dict, conexion_s: float = 3) -> ResultadoHerramientas:
@@ -38,7 +39,9 @@ async def herramientas_del_rol_async(cliente, rol: str, roles: dict, conexion_s:
     repetidos = {n for n, k in Counter(t.name for ts in por_tarjeta.values() for t in ts).items() if k > 1}
     for tarjeta, ts in por_tarjeta.items():
         for t in ts:
-            salida.tools.append(t.model_copy(update={"name": f"{tarjeta}__{t.name}"}) if t.name in repetidos else t)
+            t = t.model_copy(update={"name": f"{tarjeta}__{t.name}"}) if t.name in repetidos else t
+            salida.tools.append(t)
+            salida.tarjeta_de[t.name] = tarjeta
     return salida
 
 

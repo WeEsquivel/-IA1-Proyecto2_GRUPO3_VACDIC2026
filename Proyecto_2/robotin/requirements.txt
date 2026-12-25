@@ -1,6 +1,7 @@
 # Dependencias de Robotín.
 streamlit>=1.50
 langchain-core>=1.0
+langgraph>=1.0
 langchain-ollama
 langchain-groq
 langchain-google-genai
