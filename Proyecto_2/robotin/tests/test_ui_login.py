@@ -271,3 +271,126 @@ def test_si_fallan_los_dos_modelos_la_app_sigue_en_pie(monkeypatch):
     assert any(t["tipo"] == "error" for t in at.session_state["trazas"])
     at.chat_input[0].set_value("¿Sigues ahí?").run()                           # y se puede seguir escribiendo
     assert not at.exception and len(at.session_state["mensajes"]) == 4
+
+
+# ---------------------------------------------------------------- recursos y prompts (#42)
+def _con_modelo(monkeypatch, *guion):
+    from app import agente as ag
+    from tests.test_agente import ModeloGuionado
+    modelo = ModeloGuionado(*guion)
+    monkeypatch.setattr(ag, "_crear", lambda p, m: (modelo, "prueba / modelo"))
+    return modelo
+
+
+def _etiquetas(at):
+    return [x.label for x in at.expander]
+
+
+def test_cada_rol_ve_solo_los_recursos_y_prompts_que_le_corresponden():
+    cliente = entrar(abrir(), "cliente15", "demo-clave-123")
+    etiquetas = _etiquetas(cliente)
+    assert "Citas · 2" in etiquetas and "Soporte al cliente · 3" in etiquetas       # recursos y prompts de cliente
+    assert not any(e.startswith(("Marketing", "Medicina")) for e in etiquetas)
+    gerente = entrar(abrir(), "gerente", "demo-clave-123")
+    assert "Marketing · 5" in _etiquetas(gerente) and "Medicina · 3" in _etiquetas(gerente)
+
+
+def test_abrir_un_recurso_muestra_su_contenido_y_queda_en_las_trazas():
+    at = entrar(abrir(), "farm.zona1", "demo-clave-123")
+    at.button(key="abrir_medicina_medicina://enfermedades").click()
+    at.run()
+    assert not at.exception
+    assert "dengue" in at.session_state["recurso_abierto"]["contenido"]
+    assert any("dengue" in t.value for t in at.text)
+    assert any(t["tipo"] == "recurso" and "medicina://enfermedades" in t["detalle"] for t in at.session_state["trazas"])
+
+
+def test_una_plantilla_pide_sus_parametros_antes_de_abrirse():
+    at = entrar(abrir(), "gerente", "demo-clave-123")
+    clave = "citas_citas://agenda/{sucursal}/{fecha}"
+    at.text_input(key=f"par_{clave}_sucursal").set_value("Zona 10")
+    at.button(key=f"abrir_{clave}").click()
+    at.run()
+    assert any("Completa: fecha" in w.value for w in at.warning)
+    assert at.session_state["recurso_abierto"] is None
+    at.text_input(key=f"par_{clave}_fecha").set_value("2026-12-28")
+    at.button(key=f"abrir_{clave}").click()
+    at.run()
+    assert not at.exception
+    contenido = at.session_state["recurso_abierto"]["contenido"]
+    assert "Zona 10" in contenido and "2026-12-28" in contenido
+
+
+def test_adjuntar_un_recurso_lo_envia_con_el_siguiente_mensaje(monkeypatch):
+    from tests.test_agente import dice
+    modelo = _con_modelo(monkeypatch, dice("Esas son las enfermedades que conozco."))
+    at = entrar(abrir(), "farm.zona1", "demo-clave-123")
+    at.button(key="abrir_medicina_medicina://enfermedades").click()
+    at.run()
+    at.button(key="adjuntar").click()
+    at.run()
+    assert [a["uri"] for a in at.session_state["adjuntos"]] == ["medicina://enfermedades"]
+    assert any("Se enviará con tu próximo mensaje" in c.value for c in at.caption)
+    at.chat_input[0].set_value("¿Qué enfermedades conoces?").run()
+    assert not at.exception
+    enviado = modelo.recibido[0][-1].content                    # lo que recibió el modelo
+    assert '<recurso uri="medicina://enfermedades" tarjeta="Medicina">' in enviado and "dengue" in enviado
+    assert enviado.endswith("Pregunta del usuario: ¿Qué enfermedades conoces?")
+    mensaje = at.session_state["mensajes"][0]
+    assert mensaje["content"] == "¿Qué enfermedades conoces?" and mensaje["adjuntos"] == ["medicina://enfermedades"]
+    assert at.session_state["adjuntos"] == []                   # se consumieron
+
+
+def test_quitar_un_adjunto():
+    at = entrar(abrir(), "farm.zona1", "demo-clave-123")
+    at.button(key="abrir_medicina_medicina://enfermedades").click()
+    at.run()
+    at.button(key="adjuntar").click()
+    at.run()
+    at.button(key="quitar_0").click()
+    at.run()
+    assert at.session_state["adjuntos"] == []
+
+
+def test_un_recurso_no_se_adjunta_dos_veces():
+    at = entrar(abrir(), "farm.zona1", "demo-clave-123")
+    at.button(key="abrir_medicina_medicina://enfermedades").click()
+    at.run()
+    for _ in range(2):
+        at.button(key="adjuntar").click()
+        at.run()
+    assert len(at.session_state["adjuntos"]) == 1
+
+
+def test_un_prompt_pide_sus_argumentos_se_edita_y_se_envia_al_chat(monkeypatch):
+    from tests.test_agente import dice
+    modelo = _con_modelo(monkeypatch, dice("Hubo 120 ventas (dato simulado)."))
+    at = entrar(abrir(), "gerente", "demo-clave-123")
+    clave = "base_datos__pregunta_a_sql"
+    at.button(key=f"gen_{clave}").click()
+    at.run()
+    assert any("Completa: pregunta" in w.value for w in at.warning)                       # el argumento es obligatorio
+    at.text_input(key=f"arg_{clave}_pregunta").set_value("¿cuántas ventas hubo?")
+    at.button(key=f"gen_{clave}").click()
+    at.run()
+    assert "¿cuántas ventas hubo?" in at.text_area(key=f"txt_{clave}").value
+    at.text_area(key=f"txt_{clave}").set_value("¿cuántas ventas hubo en noviembre?")        # el usuario lo edita
+    at.button(key=f"env_{clave}").click()
+    at.run()
+    assert not at.exception
+    assert "en noviembre" in modelo.recibido[0][-1].content
+    usuario, asistente = at.session_state["mensajes"][-2:]
+    assert usuario["prompt"] == "pregunta_a_sql" and asistente["content"] == "Hubo 120 ventas (dato simulado)."
+    assert any("pregunta_a_sql" in s.value and "enviado" in s.value for s in at.success)
+
+
+def test_el_prompt_no_se_envia_mientras_hay_una_accion_pendiente(monkeypatch):
+    from tests.test_agente import dice, llama
+    _con_modelo(monkeypatch, llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
+                dice("Listo."))
+    at = entrar(abrir(), "cliente15", "demo-clave-123")
+    at.chat_input[0].set_value("Agéndame una cita").run()
+    assert at.session_state["pendiente"] is not None
+    at.button(key="gen_citas__agendar_guiado").click()
+    at.run()
+    assert at.button(key="env_citas__agendar_guiado").disabled

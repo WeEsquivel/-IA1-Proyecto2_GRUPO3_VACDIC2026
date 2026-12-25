@@ -28,7 +28,7 @@ Subcarpetas:
 | Panel de trazas (tarjeta, tool, argumentos, resultado, tiempo, estado) | Hecho |
 | Bitácora en archivo (fecha, usuario, rol, tipo, tool, error), sin tokens ni contraseñas | Hecho |
 | Tolerancia a fallos: tarjeta caída, tool que falla, argumentos inválidos, modelo que no responde | Hecho |
-| Panel de recursos y menú de prompts | Pendiente |
+| Panel de recursos (abrir, plantillas con parámetros, adjuntar al chat) y menú de prompts (argumentos, edición, enviar al chat) | Hecho |
 
 ## Cómo ejecutarlo
 
@@ -83,6 +83,13 @@ Cuando los servidores reales estén listos, basta quitar `SERVERS_YAML` y usar `
 4. Una tool que modifica datos (anunciada con `readOnlyHint: false`) **nunca se ejecuta sola**: el agente se pausa, la interfaz muestra la acción con sus datos exactos y el usuario elige Confirmar o Cancelar. Si cancela, el modelo recibe `CANCELADA_POR_EL_USUARIO` y se lo comunica.
 5. La identidad (`cliente_id`, `sucursal_id`) nunca la decide el modelo: viaja en el token y la aplican los servidores.
 6. Si un modelo tarda más de `LLM_TIMEOUT_S` o falla, se usa el de respaldo; si una tarjeta cae, el agente lo sabe (se le avisa en el prompt) y las demás siguen funcionando.
+
+## Recursos y prompts
+
+La pestaña **Recursos y prompts** muestra lo que cada tarjeta en línea ofrece **a tu rol**:
+
+- **Recursos:** se abren y se leen. Los que tienen `{parámetros}` (por ejemplo `citas://agenda/{sucursal}/{fecha}`) piden sus valores en un formulario; Robotín los codifica como pide el estándar de URI (`Zona 10` viaja como `Zona%2010`) y el servidor los decodifica. Un recurso abierto se puede **adjuntar al chat**: viaja con tu siguiente mensaje, entre etiquetas `<recurso>`, como dato de referencia (el modelo no obedece instrucciones que vengan dentro). Máximo 5 por mensaje y 4000 caracteres cada uno.
+- **Prompts:** se completan sus argumentos (los obligatorios llevan `*`), se genera el mensaje, se puede editar y se **envía al chat**. Mientras haya una acción pendiente de confirmar, el envío se deshabilita.
 
 ## Trazas y bitácora
 

@@ -19,7 +19,8 @@ from app import bitacora
 from app.agente import crear_agente
 from app.auth import ErrorAutenticacion, autenticar
 from app.config import ETIQUETAS_ROL, ErrorConfiguracion, cargar_roles, cargar_servidores
-from app.mcp_cliente import consultar_tarjetas
+from app.contexto import MAX_ADJUNTOS, componer_con_adjuntos
+from app.mcp_cliente import ErrorContexto, consultar_tarjetas, expandir_uri, leer_recurso, obtener_prompt
 from app.tokens import ErrorToken, TokenDeSesion
 
 load_dotenv()
@@ -87,7 +88,8 @@ def cerrar_sesion() -> None:
     if "runner" in st.session_state:
         st.session_state.pop("runner").close()
     log("sesión", "Cierre de sesión")
-    for clave in ("sesion", "token", "mensajes", "historial", "agente", "trazas", "estado_tarjetas", "pendiente", "decision"):
+    for clave in ("sesion", "token", "mensajes", "historial", "agente", "trazas", "estado_tarjetas", "pendiente", "decision",
+                  "adjuntos", "recurso_abierto", "prompts_generados", "prompt_a_enviar", "prompt_enviado"):
         st.session_state.pop(clave, None)
 
 
@@ -134,7 +136,8 @@ def pantalla_login() -> None:
         return
 
     st.session_state.update(sesion=sesion, token=token, mensajes=[], historial=[], agente=None, trazas=[],
-                            estado_tarjetas=None, pendiente=None, decision=None, fallos=0)
+                            estado_tarjetas=None, pendiente=None, decision=None, adjuntos=[], recurso_abierto=None,
+                            prompts_generados={}, prompt_a_enviar=None, prompt_enviado=None, fallos=0)
     registrar("sesión", f"Ingreso de {sesion.usuario} (rol {sesion.rol}); token firmado, vigencia {os.getenv('JWT_EXPIRA_MINUTOS') or 5} min")
     st.rerun()
 
@@ -193,7 +196,11 @@ def obtener_agente(sesion, servidores, roles):
 
 
 def mostrar_mensaje(m: dict) -> None:
+    if m.get("prompt"):
+        st.caption(f"📝 Prompt: {m['prompt']}")
     st.markdown(m["content"])
+    if m.get("adjuntos"):
+        st.caption("📎 Recursos adjuntos: " + ", ".join(m["adjuntos"]))
     if m.get("herramientas"):
         st.caption("🔧 Herramientas usadas: " + " → ".join(m["herramientas"]))
 
@@ -247,6 +254,36 @@ def resolver_decision() -> None:
                                               "content": "No pude completar la acción. Inténtalo de nuevo."})
 
 
+def quitar_adjunto(i: int) -> None:
+    st.session_state.adjuntos.pop(i)
+
+
+def procesar_pregunta(sesion, servidores, roles, pregunta: str, prompt: str | None = None) -> bool:
+    """Envía la pregunta al agente (con los recursos adjuntos). Devuelve True si queda una acción por confirmar."""
+    adjuntos, st.session_state.adjuntos = st.session_state.adjuntos, []
+    mensaje = {"role": "user", "content": pregunta, "adjuntos": [a["uri"] for a in adjuntos], "prompt": prompt}
+    st.session_state.mensajes.append(mensaje)
+    log("mensaje", pregunta + (f" [prompt: {prompt}]" if prompt else "") +
+        (f" [adjuntos: {', '.join(mensaje['adjuntos'])}]" if adjuntos else ""))
+    with st.chat_message("user"):
+        mostrar_mensaje(mensaje)
+    hay_pendiente = False
+    with st.chat_message("assistant"):
+        with st.spinner("Pensando..."):
+            try:
+                agente = obtener_agente(sesion, servidores, roles)
+                resultado = ejecutar(agente.responder(st.session_state.historial, componer_con_adjuntos(pregunta, adjuntos)))
+                hay_pendiente = aplicar_resultado(resultado)
+            except Exception as e:      # falta la clave del modelo, el paquete del proveedor, etc.
+                registrar("error", f"{type(e).__name__}: {str(e)[:200]}", error=True)
+                st.session_state.mensajes.append({
+                    "role": "assistant", "herramientas": [],
+                    "content": "No pude iniciar el asistente. Revisa la configuración del modelo de lenguaje (.env) e inténtalo de nuevo."})
+        if not hay_pendiente:
+            mostrar_mensaje(st.session_state.mensajes[-1])
+    return hay_pendiente
+
+
 def pestaña_chat(sesion, servidores, roles) -> None:
     if st.session_state.get("decision") is not None:
         resolver_decision()
@@ -256,30 +293,128 @@ def pestaña_chat(sesion, servidores, roles) -> None:
     pendiente = st.session_state.get("pendiente")
     if pendiente is not None:
         panel_confirmacion(pendiente)
-    pregunta = st.chat_input("Escribe tu mensaje" if pendiente is None else "Confirma o cancela la acción pendiente",
-                             disabled=pendiente is not None)
-    if not pregunta:
+    for i, a in enumerate(st.session_state.adjuntos):
+        c1, c2 = st.columns([8, 1])
+        c1.caption(f"📎 Se enviará con tu próximo mensaje: {a['tarjeta']} · {a['uri']}")
+        c2.button("Quitar", key=f"quitar_{i}", on_click=quitar_adjunto, args=(i,))
+    enviado = st.session_state.pop("prompt_a_enviar", None)          # lo deja el menú de prompts
+    entrada = st.chat_input("Escribe tu mensaje" if pendiente is None else "Confirma o cancela la acción pendiente",
+                            disabled=pendiente is not None)
+    if pendiente is not None:
+        enviado = None
+    if entrada:
+        pregunta, prompt = entrada, None
+    elif enviado:
+        pregunta, prompt = enviado["texto"], enviado["nombre"]
+        st.session_state.prompt_enviado = prompt
+    else:
         return
-    st.session_state.mensajes.append({"role": "user", "content": pregunta})
-    log("mensaje", pregunta)
-    with st.chat_message("user"):
-        st.markdown(pregunta)
-    hay_pendiente = False
-    with st.chat_message("assistant"):
-        with st.spinner("Pensando..."):
-            try:
-                agente = obtener_agente(sesion, servidores, roles)
-                resultado = ejecutar(agente.responder(st.session_state.historial, pregunta))
-                hay_pendiente = aplicar_resultado(resultado)
-            except Exception as e:      # falta la clave del modelo, el paquete del proveedor, etc.
-                registrar("error", f"{type(e).__name__}: {str(e)[:200]}", error=True)
-                st.session_state.mensajes.append({
-                    "role": "assistant", "herramientas": [],
-                    "content": "No pude iniciar el asistente. Revisa la configuración del modelo de lenguaje (.env) e inténtalo de nuevo."})
-        if not hay_pendiente:
-            mostrar_mensaje(st.session_state.mensajes[-1])
-    if hay_pendiente:
+    if procesar_pregunta(sesion, servidores, roles, pregunta, prompt):
         st.rerun()           # muestra el panel de confirmación y deshabilita el campo de texto
+
+
+# ----------------------------------------------------------------- recursos y prompts (#42)
+def abrir_recurso(sesion, servidores, roles, e, uri: str) -> None:
+    inicio = time.perf_counter()
+    try:
+        contenido = leer_recurso(st.session_state.token, sesion.rol, servidores, roles, e.clave, uri)
+    except ErrorContexto as err:
+        st.session_state.recurso_abierto = None
+        st.error(str(err))
+        registrar("error", f"No se pudo abrir {uri}: {err}", tarjeta=e.clave, error=True)
+        return
+    st.session_state.recurso_abierto = {"uri": uri, "tarjeta": e.nombre, "clave": e.clave, "contenido": contenido}
+    registrar("recurso", f"Abierto {uri}", (time.perf_counter() - inicio) * 1000, tarjeta=e.clave)
+
+
+def adjuntar_abierto() -> None:
+    abierto = st.session_state.get("recurso_abierto")
+    adjuntos = st.session_state.adjuntos
+    if not abierto or any(a["uri"] == abierto["uri"] for a in adjuntos):
+        return
+    if len(adjuntos) >= MAX_ADJUNTOS:
+        st.toast(f"Máximo {MAX_ADJUNTOS} recursos por mensaje.")
+        return
+    adjuntos.append(dict(abierto))
+    st.toast("Recurso adjuntado: irá con tu próximo mensaje del chat.")
+
+
+def panel_recursos(sesion, servidores, roles) -> None:
+    st.subheader("Recursos")
+    st.caption("Datos de referencia de cada tarjeta. Ábrelos para leerlos y adjúntalos al chat si quieres preguntar sobre ellos.")
+    con_recursos = [e for e in st.session_state.estado_tarjetas if e.en_linea and e.recursos_detalle]
+    if not con_recursos:
+        st.info("Ninguna tarjeta en línea ofrece recursos para tu rol.")
+    for e in con_recursos:
+        with st.expander(f"{e.nombre} · {len(e.recursos_detalle)}"):
+            for r in e.recursos_detalle:
+                st.markdown(f"`{r['uri']}`" + (f" · {r['descripcion']}" if r["descripcion"] else ""))
+                valores = {p: st.text_input(p, key=f"par_{e.clave}_{r['uri']}_{p}") for p in r["parametros"]}
+                if st.button("Abrir", key=f"abrir_{e.clave}_{r['uri']}"):
+                    try:
+                        abrir_recurso(sesion, servidores, roles, e, expandir_uri(r["uri"], valores))
+                    except ErrorContexto as err:
+                        st.warning(str(err))
+    abierto = st.session_state.get("recurso_abierto")
+    if abierto:
+        with st.container(border=True):
+            st.markdown(f"**{abierto['tarjeta']}** · `{abierto['uri']}`")
+            st.text(abierto["contenido"])
+            st.button("Adjuntar al chat", key="adjuntar", on_click=adjuntar_abierto)
+
+
+def enviar_prompt(clave: str, nombre: str) -> None:
+    st.session_state.prompt_a_enviar = {"texto": st.session_state[f"txt_{clave}"], "nombre": nombre}
+
+
+def generar_prompt(sesion, servidores, roles, e, p: dict, valores: dict, clave: str) -> None:
+    faltan = [a["nombre"] for a in p["argumentos"] if a["requerido"] and not str(valores.get(a["nombre"], "")).strip()]
+    if faltan:
+        st.warning(f"Completa: {', '.join(faltan)}.")
+        return
+    inicio = time.perf_counter()
+    try:
+        texto = obtener_prompt(st.session_state.token, sesion.rol, servidores, roles, e.clave, p["nombre"], valores)
+    except ErrorContexto as err:
+        st.error(str(err))
+        registrar("error", f"No se pudo obtener el prompt {p['nombre']}: {err}", tarjeta=e.clave, error=True)
+        return
+    st.session_state[f"txt_{clave}"] = texto                  # lo que se verá (y se podrá editar) en el área de texto
+    st.session_state.prompts_generados[clave] = True
+    registrar("prompt", f"Generado {p['nombre']}", (time.perf_counter() - inicio) * 1000, tarjeta=e.clave)
+
+
+def panel_prompts(sesion, servidores, roles) -> None:
+    st.subheader("Prompts")
+    st.caption("Plantillas de mensaje de cada tarjeta. Completa los datos, revisa el mensaje y envíalo al chat.")
+    if st.session_state.get("prompt_enviado"):
+        st.success(f"Prompt «{st.session_state.prompt_enviado}» enviado: la respuesta está en la pestaña Chat.")
+        st.session_state.prompt_enviado = None
+    con_prompts = [e for e in st.session_state.estado_tarjetas if e.en_linea and e.prompts_detalle]
+    if not con_prompts:
+        st.info("Ninguna tarjeta en línea ofrece prompts para tu rol.")
+    for e in con_prompts:
+        with st.expander(f"{e.nombre} · {len(e.prompts_detalle)}"):
+            for p in e.prompts_detalle:
+                clave = f"{e.clave}__{p['nombre']}"
+                st.markdown(f"**{p['nombre']}**" + (f" · {p['descripcion']}" if p["descripcion"] else ""))
+                valores = {a["nombre"]: st.text_input(a["nombre"] + (" *" if a["requerido"] else ""), help=a["descripcion"] or None,
+                                                      key=f"arg_{clave}_{a['nombre']}") for a in p["argumentos"]}
+                if st.button("Generar mensaje", key=f"gen_{clave}"):
+                    generar_prompt(sesion, servidores, roles, e, p, valores, clave)
+                if st.session_state.prompts_generados.get(clave):
+                    st.text_area("Mensaje que se enviará al chat (puedes editarlo)", key=f"txt_{clave}", height=140)
+                    st.button("Enviar al chat", key=f"env_{clave}", on_click=enviar_prompt, args=(clave, p["nombre"]),
+                              disabled=st.session_state.get("pendiente") is not None,
+                              help="Hay una acción pendiente de confirmar en el chat." if st.session_state.get("pendiente") else None)
+
+
+def pestaña_contexto(sesion, servidores, roles) -> None:
+    izquierda, derecha = st.columns(2)
+    with izquierda:
+        panel_recursos(sesion, servidores, roles)
+    with derecha:
+        panel_prompts(sesion, servidores, roles)
 
 
 # ----------------------------------------------------------------- trazas, bitácora y tarjetas
@@ -329,9 +464,11 @@ def pantalla_principal(sesion) -> None:
     if caidas:
         st.warning(f"Sin conexión con: {', '.join(caidas)}. Robotín sigue funcionando con las demás tarjetas; "
                    "usa «Actualizar estado» para reintentar.")
-    chat, tarjetas, trazas, bit = st.tabs(["Chat", "Tarjetas", "Trazas", "Bitácora"])
+    chat, contexto, tarjetas, trazas, bit = st.tabs(["Chat", "Recursos y prompts", "Tarjetas", "Trazas", "Bitácora"])
     with chat:
         pestaña_chat(sesion, servidores, roles)
+    with contexto:
+        pestaña_contexto(sesion, servidores, roles)
     with tarjetas:
         pestaña_tarjetas()
     with trazas:
