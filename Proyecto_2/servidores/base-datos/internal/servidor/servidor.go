@@ -204,7 +204,7 @@ return comoResultado(v, err)
 
 srv.AddReceivingMiddleware(argumentosEnJSON)
 s.recursos(srv, pool)
-s.prompts(srv)
+s.prompts(srv, rol)
 return srv
 }
 
@@ -511,6 +511,9 @@ return filasLectura(ctx, pool, "EXPLAIN "+q)
 }
 
 func filasLectura(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) (map[string]any, error) {
+if pool == nil {
+	return nil, &errorTool{Codigo: "DEPENDENCIA_CAIDA", Mensaje: "La base de datos no está disponible."}
+}
 tx, err := pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 if err != nil {
 return nil, clasificarError(err)
