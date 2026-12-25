@@ -2,19 +2,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import {
+  artefactosVacios,
+  buscarReglasProducto,
+  type ArtefactosMarketing,
+} from "./artefactos.js";
 import { origenPermitido, verificarToken, type UsuarioToken } from "./autenticacion.js";
 import type { ConfigServidor } from "./config.js";
 import { respuestaErrorTool } from "./errores.js";
-
-const REGLAS_SIMULADAS: Record<string, Array<{ producto: string; confianza: number; lift: number }>> = {
-  aspirina: [
-    { producto: "Acetaminofén", confianza: 0.42, lift: 1.65 },
-    { producto: "Ácido acetilsalicílico", confianza: 0.31, lift: 1.40 },
-  ],
-  "acetaminofén": [
-    { producto: "Aspirina", confianza: 0.39, lift: 1.55 },
-  ],
-};
 
 function enviarJson(res: ServerResponse, status: number, cuerpo: unknown, extraHeaders?: Record<string, string>) {
   res.writeHead(status, {
@@ -24,10 +19,13 @@ function enviarJson(res: ServerResponse, status: number, cuerpo: unknown, extraH
   res.end(JSON.stringify(cuerpo));
 }
 
-export function construirMcpParaUsuario(usuario: UsuarioToken): McpServer {
+export function construirMcpParaUsuario(
+  usuario: UsuarioToken,
+  artefactos: ArtefactosMarketing = artefactosVacios(),
+): McpServer {
   const server = new McpServer({
-    name: "marketing-hola-mundo",
-    version: "0.1.0",
+    name: "robotin-marketing",
+    version: "1.0.0",
   });
 
   // Tool visible para cliente, farmaceutico y gerente (contratos.md, sección 4).
@@ -35,26 +33,34 @@ export function construirMcpParaUsuario(usuario: UsuarioToken): McpServer {
     "productos_relacionados",
     {
       title: "Productos relacionados",
-      description: "Devuelve sugerencias simuladas de productos relacionados (hola mundo).",
+      description: "Devuelve productos relacionados según las reglas de asociación cargadas desde models/reglas.",
       inputSchema: {
-        producto: z.string().min(1).describe("Nombre del producto base"),
+        producto: z.string().min(1).describe("Nombre o ID del producto base"),
         limite: z.number().int().min(1).max(10).default(3).describe("Máximo de sugerencias"),
       },
     },
     async ({ producto, limite }) => {
-      const clave = producto.trim().toLowerCase();
-      const encontrados = REGLAS_SIMULADAS[clave];
-      if (!encontrados) {
+      if (!artefactos.reglas.disponible || !artefactos.reglas.datos) {
         return respuestaErrorTool(
-          "NO_ENCONTRADO",
-          `No hay reglas simuladas para '${producto.trim()}'.`,
+          "NO_DISPONIBLE",
+          "Las reglas de asociación no están disponibles en este momento.",
         );
       }
 
+      const hallazgo = buscarReglasProducto(artefactos.reglas.datos, producto, limite);
+      if (!hallazgo.encontrado) {
+        const mensaje =
+          hallazgo.motivo === "sin_reglas"
+            ? `No hay reglas de asociación para '${hallazgo.producto ?? producto.trim()}'.`
+            : `No se encontró el producto '${producto.trim()}' en las reglas cargadas.`;
+        return respuestaErrorTool("NO_ENCONTRADO", mensaje);
+      }
+
       const resultado = {
-        datos_simulados: true,
-        producto: producto.trim(),
-        relacionados: encontrados.slice(0, limite),
+        datos_simulados: false,
+        item_id: hallazgo.item_id,
+        producto: hallazgo.producto,
+        relacionados: hallazgo.relacionados,
       };
 
       return {
@@ -70,7 +76,7 @@ export function construirMcpParaUsuario(usuario: UsuarioToken): McpServer {
       "marketing://reglas-asociacion",
       {
         title: "Reglas de asociación",
-        description: "Conjunto simulado de reglas de asociación para pruebas con Inspector.",
+        description: "Reglas, combos y métricas cargadas desde models/reglas.",
         mimeType: "application/json",
       },
       async (uri) => ({
@@ -78,7 +84,19 @@ export function construirMcpParaUsuario(usuario: UsuarioToken): McpServer {
           {
             uri: uri.href,
             mimeType: "application/json",
-            text: JSON.stringify({ datos_simulados: true, reglas: REGLAS_SIMULADAS }, null, 2),
+            text: JSON.stringify(
+              {
+                disponible: artefactos.reglas.disponible,
+                generado: artefactos.reglas.datos?.generado ?? null,
+                parametros: artefactos.reglas.datos?.parametros ?? null,
+                reglas: artefactos.reglas.datos?.reglas ?? [],
+                combos: artefactos.reglas.datos?.combos ?? [],
+                metricas: artefactos.reglas.metricas,
+                ...(artefactos.reglas.motivo ? { motivo: artefactos.reglas.motivo } : {}),
+              },
+              null,
+              2,
+            ),
           },
         ],
       }),
@@ -88,7 +106,7 @@ export function construirMcpParaUsuario(usuario: UsuarioToken): McpServer {
       "plan_de_campanas",
       {
         title: "Plan de campañas",
-        description: "Plantilla breve de campaña promocional (hola mundo).",
+        description: "Plantilla breve de campaña promocional basada en las reglas y segmentos.",
         argsSchema: {
           objetivo: z.string().min(1).describe("Objetivo de la campaña"),
         },
@@ -110,7 +128,10 @@ export function construirMcpParaUsuario(usuario: UsuarioToken): McpServer {
   return server;
 }
 
-export function crearServidorHttp(config: ConfigServidor): Server {
+export function crearServidorHttp(
+  config: ConfigServidor,
+  artefactos: ArtefactosMarketing = artefactosVacios(),
+): Server {
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 
@@ -171,7 +192,7 @@ export function crearServidorHttp(config: ConfigServidor): Server {
       res.setHeader(k, v);
     }
 
-    const server = construirMcpParaUsuario(usuario);
+    const server = construirMcpParaUsuario(usuario, artefactos);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
