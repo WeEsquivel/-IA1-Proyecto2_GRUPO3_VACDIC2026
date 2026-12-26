@@ -83,6 +83,32 @@ pytest -q limpieza
 
 Solo necesitan pandas y pytest (no hay base de datos), así que corren también en CI. Una prueba verifica que **datos ya limpios pasan sin cambios** con otra configuración y otras tablas, que es lo que se evalúa con los datos nuevos.
 
+## Con otra base de datos
+
+Nada del código conoce la farmacia: las tablas y reglas viven en una `Config`. Para limpiar otra base se
+declara una `Tabla` por cada tabla y se llama a `limpiar_base`:
+
+```python
+from limpieza import limpiar_base
+from limpieza.config import Config, Tabla
+
+cfg = Config(tablas={"paciente": Tabla(
+    "paciente",
+    columnas={"paciente_id": "entero", "nombre": "texto", "nacimiento": "fecha", "peso_kg": "decimal"},
+    clave_primaria=("paciente_id",),
+    obligatorias=("paciente_id", "nombre"),      # vacío -> la fila se elimina
+    imputar={"peso_kg": "mediana"},              # vacío -> se rellena y se anota en el reporte
+    clave_unica=("correo",),                     # misma persona escrita dos veces
+)})
+limpias, reporte = limpiar_base({"paciente": df}, cfg)
+```
+
+- **Nulos:** `obligatorias` elimina la fila (una llave o una fecha de venta no se inventan); `imputar` acepta
+  `mediana`, `mediana_por:<columna>`, `moda`, `cero` y `constante:<valor>`; lo demás se conserva porque muchos
+  vacíos son legítimos.
+- **Duplicados:** exactos, por llave primaria repetida, por clave única y lógicos (`clave_logica`).
+- **Fechas:** ISO, día/mes/año, mes en texto y compacto pasan a una fecha real; las imposibles se vacían.
+
 ## Con datos nuevos (o los de práctica)
 
 1. Guardar los CSV en una carpeta **fuera del repositorio** (`practica/` del zip: `producto`, `cliente`, `sucursal`, `venta`, `detalle_venta`; las tablas que falten se avisan y se saltan).
