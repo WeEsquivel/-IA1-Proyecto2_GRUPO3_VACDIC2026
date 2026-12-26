@@ -10,7 +10,6 @@ from .autenticacion import firmar_servicio
 from .errores import ErrorTool
 
 SEGURO = re.compile(r"^[a-z0-9 +.\-]{1,80}$")
-LIMITE_FILAS = 200
 
 
 def _vista(variable: str, defecto: str) -> str:
@@ -70,7 +69,7 @@ class ClienteBaseDatos:
                 async with streamable_http_client(self.url, http_client=http) as (lectura, escritura, _):
                     async with ClientSession(lectura, escritura) as sesion:
                         await sesion.initialize()
-                        respuesta = await sesion.call_tool("consultar", {"sql": sql, "limite": LIMITE_FILAS})
+                        respuesta = await sesion.call_tool("consultar", {"sql": sql})
         except Exception:
             raise ErrorTool("DEPENDENCIA_CAIDA", "No se pudo consultar el servidor de Base de datos.") from None
         texto = "".join(getattr(c, "text", "") for c in respuesta.content)

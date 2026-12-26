@@ -1,4 +1,4 @@
-# docker compose --env-file ../../../.env up -d
+# docker compose --env-file ../../../.env up -d --build
 services:
   farmacia-db:
     image: postgres:16
@@ -23,6 +23,47 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  base-datos:
+    build: ../../servidores/base-datos
+    restart: on-failure
+    depends_on:
+      farmacia-db:
+        condition: service_healthy
+    environment:
+      PUERTO: "8004"
+      JWT_SECRETO: ${JWT_SECRETO:?Falta JWT_SECRETO en el .env}
+      BD_HOST: farmacia-db
+      BD_PUERTO: "5432"
+      BD_NOMBRE: ${FARMACIA_DB_NOMBRE:-farmacia}
+      BD_CLAVE_CLIENTE: ${ROBOTIN_CLIENTE_PASSWORD:?Falta ROBOTIN_CLIENTE_PASSWORD en el .env}
+      BD_CLAVE_FARMACEUTICO: ${ROBOTIN_FARMACEUTICO_PASSWORD:?Falta ROBOTIN_FARMACEUTICO_PASSWORD en el .env}
+      BD_CLAVE_GERENTE: ${ROBOTIN_GERENTE_PASSWORD:?Falta ROBOTIN_GERENTE_PASSWORD en el .env}
+    ports:
+      - "8004:8004"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8004"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  marketing:
+    build: ../../servidores/marketing
+    restart: on-failure
+    depends_on:
+      base-datos:
+        condition: service_healthy
+    environment:
+      HOST: "0.0.0.0"
+      PUERTO: "8003"
+      JWT_SECRETO: ${JWT_SECRETO:?Falta JWT_SECRETO en el .env}
+      BD_MCP_URL: http://base-datos:8004/mcp
+      MODELOS_DIR: /app/models
+      ORIGENES_PERMITIDOS: ${ORIGENES_PERMITIDOS:-}
+    volumes:
+      - ../../models:/app/models:ro
+    ports:
+      - "8003:8003"
 
 volumes:
   farmacia_datos:
