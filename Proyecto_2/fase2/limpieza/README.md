@@ -1,5 +1,92 @@
 # Módulo de limpieza de datos
 
-**Responsable:** Integrante 3
+**Responsable:** Integrante 3 · Issue #13 · reglas completas y decisiones del grupo en [`docs/limpieza-reglas.md`](../../docs/limpieza-reglas.md)
 
-Módulo reutilizable de Python, con pruebas por regla (pytest) y el reporte antes y después.
+Módulo reutilizable de Python (no celdas sueltas) que limpia las tablas de la farmacia y deja un reporte de calidad antes y después. Cada regla está en su archivo y tiene sus pruebas con pytest.
+
+> **Estado:** probado con datos sintéticos, con los datos limpios del zip (no los modifica) y con los CSV de `practica/` del tutor; su reporte está en `fase2/reportes/reporte_limpieza_practica.md`. Las decisiones de limpieza están tomadas y justificadas en `docs/limpieza-reglas.md`; el grupo puede cambiarlas en `config_farmacia.py`.
+
+## Uso
+
+Desde `Proyecto_2/fase2`:
+
+```powershell
+# Con una carpeta de CSV (un archivo por tabla: venta.csv, detalle_venta.csv...)
+python -m limpieza --entrada C:\ruta\datos_practica --salida salida
+
+# Directo desde PostgreSQL (mismas variables que reglas/datos.py; la contraseña NO va por argumentos)
+$env:ROBOTIN_GERENTE_PASSWORD = Read-Host "Contraseña"
+python -m limpieza --bd --salida salida
+```
+
+Escribe:
+
+| Archivo | Qué es |
+|---|---|
+| `salida/datos/<tabla>.csv` | tablas limpias |
+| `salida/reporte_limpieza.md` | reporte para personas (se copia a `fase2/reportes/`) |
+| `salida/reporte_limpieza.json` | el mismo reporte para máquinas |
+| `salida/rechazados/<tabla>.csv` | cada fila que se quitó, con el motivo |
+
+`--mes-primero` lee `05/01/2026` como 1 de mayo (por defecto es 5 de enero). La entrada nunca se modifica. **No subir `salida/` al repositorio** si trae datos reales; el reporte final sí va en `fase2/reportes/`.
+
+Desde código (notebooks, pipeline):
+
+```python
+from limpieza import CONFIG_FARMACIA, limpiar_base
+
+limpias, reporte = limpiar_base(tablas, CONFIG_FARMACIA)   # tablas = {"venta": DataFrame, ...}
+reporte.guardar("reportes/limpieza")
+```
+
+## Qué hace cada regla
+
+| Archivo | Regla | Pruebas |
+|---|---|---|
+| `tipos.py`, `nulos.py`, `recalculo.py` | nulos (también «N/A», «-», «null»): elimina, imputa o recalcula el total desde sus líneas, con justificación | `test_nulos.py`, `test_cruces.py` |
+| `duplicados.py` | exactos, misma llave, clave única (nombre, correo) y duplicados lógicos (misma venta dos veces) | `test_duplicados.py` |
+| `fechas.py` | formatos mezclados → fecha real; imposibles (31/02, mes 13) se rechazan; fin antes del inicio | `test_fechas.py` |
+| `atipicos.py` | rangos de negocio (cantidad ≤ 0, precio 0, descuento 150 %), IQR por grupo y contraste del precio del catálogo con las ventas | `test_atipicos.py`, `test_cruces.py` |
+| `nombres.py` | «Bayer», «BAYER S.A.», «bayer » → un solo nombre (equivalencias + similitud) | `test_nombres.py` |
+| `integridad.py` | filas que apuntan a algo que ya no existe | `test_integridad.py` |
+| `pipeline.py` | orden de las reglas y reasignación de llaves de filas fusionadas | `test_pipeline.py` |
+
+Las reglas por tabla están en **`config_farmacia.py`**: si el tutor cambia un nombre de columna o el grupo cambia una decisión (excluir ↔ corregir ↔ conservar), se edita ahí y no en el código. Los nombres de laboratorio, fechas o precios **no están escritos en el código**: todo sale de la configuración o de los datos.
+
+## Formato del reporte
+
+`reporte_limpieza.md` siempre trae lo mismo, para poder comparar corridas:
+
+1. Encabezado: fecha, origen y versión de las reglas.
+2. **Resumen antes y después**: una fila por tabla con filas, nulos, duplicados exactos y lógicos, fechas corregidas y rechazadas, atípicos tratados y nombres unificados.
+3. **Detalle por tabla**: nulos por columna (antes → después), qué se encontró y se hizo, tabla de equivalencias de nombres (variante → nombre final), **decisiones con su justificación** y advertencias (ej.: fechas imposibles que quedaron vacías, columnas que no existen).
+
+Ejemplo (datos sintéticos de `tests/datos_sucios.py`):
+
+```text
+| Tabla | Filas antes | Filas después | Nulos antes → después | Duplicados exactos | Duplicados por clave o lógicos | Fechas corregidas | Fechas rechazadas | Atípicos tratados | Nombres unificados |
+| laboratorio | 6 | 3 | 0 → 0 | 1 | 2 | 0 | 0 | 0 | 2 |
+| venta | 8 | 3 | 7 → 2 | 1 | 1 | 2 | 1 | 1 | 0 |
+
+Equivalencias de `nombre` (variante → nombre final):
+- `BAYER S.A.` → `Bayer`
+- `bayer` → `Bayer`
+```
+
+## Pruebas
+
+```powershell
+cd Proyecto_2\fase2
+pip install -r requirements.txt
+pytest -q limpieza
+```
+
+Solo necesitan pandas y pytest (no hay base de datos), así que corren también en CI. Una prueba verifica que **datos ya limpios pasan sin cambios** con otra configuración y otras tablas, que es lo que se evalúa con los datos nuevos.
+
+## Con datos nuevos (o los de práctica)
+
+1. Guardar los CSV en una carpeta **fuera del repositorio** (`practica/` del zip: `producto`, `cliente`, `sucursal`, `venta`, `detalle_venta`; las tablas que falten se avisan y se saltan).
+2. `python -m limpieza --entrada <carpeta> --salida salida` y revisar `reporte_limpieza.md`: ¿cada error del enunciado aparece detectado?
+3. Mirar `rechazados/` (¿se quitó algo válido?) y las advertencias (columnas con otro nombre, fechas ambiguas).
+4. Ajustar `config_farmacia.py` y la tabla de equivalencias si el grupo lo decide; repetir.
+5. Guardar el reporte final en `fase2/reportes/` y revisar con el grupo las decisiones de `docs/limpieza-reglas.md`.
