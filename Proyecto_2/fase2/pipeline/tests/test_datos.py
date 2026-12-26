@@ -3,7 +3,7 @@ import warnings
 import pandas as pd
 import pytest
 
-from fase2.pipeline.datos import armar_ventas
+from pipeline.datos import armar_ventas
 
 
 def tablas(fecha="2030-01-07 10:00:00", cantidad="2"):

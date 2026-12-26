@@ -1,7 +1,7 @@
 import pandas as pd
 
-from fase2.pipeline.datos import series_semanales
-from fase2.pipeline.quiebres import episodios, marcar
+from pipeline.datos import series_semanales
+from pipeline.quiebres import episodios, marcar
 
 
 def serie(valores):

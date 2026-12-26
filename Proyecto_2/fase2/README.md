@@ -3,7 +3,7 @@
 Desde la raíz del repositorio:
 
     pip install -r fase2/requirements.txt
-    python -m pytest fase2/pipeline/tests
+    python -m pytest fase2/pipeline/tests      # o, desde fase2/: python -m pytest pipeline/tests
 
 Conexión (cualquiera de las dos; la contraseña nunca va en argumentos ni en archivos):
 
