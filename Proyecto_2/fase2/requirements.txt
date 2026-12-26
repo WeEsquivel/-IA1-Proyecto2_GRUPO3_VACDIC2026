@@ -3,3 +3,4 @@ sqlalchemy
 matplotlib
 jupyter
 papermill
+scikit-learn
