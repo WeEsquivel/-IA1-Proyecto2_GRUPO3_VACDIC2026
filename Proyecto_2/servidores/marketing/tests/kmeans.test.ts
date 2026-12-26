@@ -22,9 +22,14 @@ import { crearServidorHttp } from "../src/servidor.js";
 const SECRETO = "secreto-de-pruebas-solo-ci-con-mas-de-32-caracteres";
 
 function firmarJwt(payload: object): string {
-  const h = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" }), "utf8").toString("base64url");
+  const h = Buffer.from(
+    JSON.stringify({ alg: "HS256", typ: "JWT" }),
+    "utf8",
+  ).toString("base64url");
   const p = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const f = createHmac("sha256", SECRETO).update(`${h}.${p}`).digest("base64url");
+  const f = createHmac("sha256", SECRETO)
+    .update(`${h}.${p}`)
+    .digest("base64url");
   return `${h}.${p}.${f}`;
 }
 
@@ -128,11 +133,16 @@ describe("Algoritmo K-means", () => {
     // El segmento 0 debe ser el de mayor gasto promedio (clientes VIP 1..6).
     expect(seg.asignaciones[1].segmento_id).toBe(0);
     expect(seg.segmentos[0].tasa_lealtad).toBe(1);
-    expect(seg.segmentos[0].municipios_principales[0]).toEqual({ municipio: "Guatemala", clientes: 6 });
+    expect(seg.segmentos[0].municipios_principales[0]).toEqual({
+      municipio: "Guatemala",
+      clientes: 6,
+    });
   });
 
   it("maneja variables constantes sin producir NaN ni Infinity", () => {
-    const constantes = clientes.slice(0, 6).map((c) => ({ ...c, pct_receta: 0.5 }));
+    const constantes = clientes
+      .slice(0, 6)
+      .map((c) => ({ ...c, pct_receta: 0.5 }));
     const seg = segmentarClientes(constantes, {
       k: 2,
       variables: ["recencia_dias", "pct_receta"],
@@ -146,8 +156,15 @@ describe("Algoritmo K-means", () => {
   it("rechaza parámetros inválidos", () => {
     expect(() => segmentarClientes(clientes.slice(0, 3), { k: 3 })).toThrow();
     expect(() => segmentarClientes(clientes, { k: 1 })).toThrow();
-    expect(() => segmentarClientes(clientes, { k: 2, variables: ["columna_falsa", "recencia_dias"] })).toThrow();
-    expect(() => segmentarClientes(clientes, { k: 2, variables: ["recencia_dias"] })).toThrow();
+    expect(() =>
+      segmentarClientes(clientes, {
+        k: 2,
+        variables: ["columna_falsa", "recencia_dias"],
+      }),
+    ).toThrow();
+    expect(() =>
+      segmentarClientes(clientes, { k: 2, variables: ["recencia_dias"] }),
+    ).toThrow();
   });
 });
 
@@ -155,7 +172,9 @@ describe("Cliente MCP de Base de datos", () => {
   it("valida fecha_corte y genera SQL compatible con validarSelect", () => {
     expect(validarFechaCorte("2026-11-02")).toBe("2026-11-02");
     expect(() => validarFechaCorte("2026-02-30")).toThrow();
-    expect(() => validarFechaCorte("2026-11-02'; DROP TABLE venta;--")).toThrow();
+    expect(() =>
+      validarFechaCorte("2026-11-02'; DROP TABLE venta;--"),
+    ).toThrow();
 
     const sql = construirConsultaClientes(200, 0, "2026-11-02");
     expect(sql.startsWith("WITH ")).toBe(true);
@@ -206,7 +225,10 @@ describe("Cliente MCP de Base de datos", () => {
   it("envía JWT servicio:marketing con rol gerente al consultar Base de datos MCP", async () => {
     let authRecibido: string | undefined;
     const mockBd = createServer(async (req, res) => {
-      authRecibido = typeof req.headers.authorization === "string" ? req.headers.authorization : undefined;
+      authRecibido =
+        typeof req.headers.authorization === "string"
+          ? req.headers.authorization
+          : undefined;
       const mcp = new McpServer({ name: "mock-bd", version: "1.0.0" });
       mcp.registerTool(
         "consultar",
@@ -253,7 +275,9 @@ describe("Cliente MCP de Base de datos", () => {
       await transport.handleRequest(req, res);
     });
 
-    await new Promise<void>((resolve) => mockBd.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      mockBd.listen(0, "127.0.0.1", resolve),
+    );
     try {
       const { port } = mockBd.address() as AddressInfo;
       const proveedor = crearClienteBdMcp({
@@ -268,7 +292,9 @@ describe("Cliente MCP de Base de datos", () => {
       expect(usuario?.sub).toBe("servicio:marketing");
       expect(usuario?.rol).toBe("gerente");
     } finally {
-      await new Promise<void>((resolve, reject) => mockBd.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) =>
+        mockBd.close((err) => (err ? reject(err) : resolve())),
+      );
     }
   });
 });
@@ -294,13 +320,17 @@ describe("Tools MCP de K-means por rol", () => {
         },
       },
     );
-    await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      httpServer.listen(0, "127.0.0.1", resolve),
+    );
     const { port } = httpServer.address() as AddressInfo;
     mcpUrl = `http://127.0.0.1:${port}/mcp`;
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => httpServer.close((err) => (err ? reject(err) : resolve())));
+    await new Promise<void>((resolve, reject) =>
+      httpServer.close((err) => (err ? reject(err) : resolve())),
+    );
   });
 
   it("oculta las 4 tools de K-means a cliente y farmacéutico", async () => {
@@ -320,53 +350,95 @@ describe("Tools MCP de K-means por rol", () => {
   });
 
   it("ejecuta evaluar_k -> segmentar_clientes -> describir_segmento -> segmento_de_cliente para gerente", async () => {
-    const token = firmarJwt({ sub: "gerente", rol: "gerente", exp: ahora() + 300 });
+    const token = firmarJwt({
+      sub: "gerente",
+      rol: "gerente",
+      exp: ahora() + 300,
+    });
     const client = await conectarCliente(mcpUrl, token);
     try {
       const { tools } = await client.listTools();
       const nombres = tools.map((t) => t.name).sort();
       expect(nombres).toEqual([
+        "clientes_en_riesgo",
         "describir_segmento",
         "evaluar_k",
         "productos_relacionados",
+        "proponer_campana",
+        "riesgo_abandono",
         "segmentar_clientes",
         "segmento_de_cliente",
       ]);
 
       // Antes de segmentar: NO_DISPONIBLE
-      const sinSeg = await client.callTool({ name: "describir_segmento", arguments: { segmento_id: 0 } });
+      const sinSeg = await client.callTool({
+        name: "describir_segmento",
+        arguments: { segmento_id: 0 },
+      });
       expect(sinSeg.isError).toBe(true);
-      expect(JSON.parse((sinSeg.content as Array<{ text: string }>)[0].text).codigo).toBe("NO_DISPONIBLE");
+      expect(
+        JSON.parse((sinSeg.content as Array<{ text: string }>)[0].text).codigo,
+      ).toBe("NO_DISPONIBLE");
 
-      const evRes = await client.callTool({ name: "evaluar_k", arguments: { k_min: 2, k_max: 4 } });
+      const evRes = await client.callTool({
+        name: "evaluar_k",
+        arguments: { k_min: 2, k_max: 4 },
+      });
       expect(evRes.isError).toBeFalsy();
       const ev = JSON.parse((evRes.content as Array<{ text: string }>)[0].text);
       expect(ev.k_sugerido).toBe(3);
 
-      const segRes = await client.callTool({ name: "segmentar_clientes", arguments: { k: 3 } });
+      const segRes = await client.callTool({
+        name: "segmentar_clientes",
+        arguments: { k: 3 },
+      });
       expect(segRes.isError).toBeFalsy();
-      const seg = JSON.parse((segRes.content as Array<{ text: string }>)[0].text);
+      const seg = JSON.parse(
+        (segRes.content as Array<{ text: string }>)[0].text,
+      );
       expect(seg.k).toBe(3);
       expect(seg.segmentos.length).toBe(3);
 
       // En una nueva conexión (simulando otra petición stateless), el estado sigue disponible.
       const client2 = await conectarCliente(mcpUrl, token);
       try {
-        const descRes = await client2.callTool({ name: "describir_segmento", arguments: { segmento_id: 0 } });
+        const descRes = await client2.callTool({
+          name: "describir_segmento",
+          arguments: { segmento_id: 0 },
+        });
         expect(descRes.isError).toBeFalsy();
-        const desc = JSON.parse((descRes.content as Array<{ text: string }>)[0].text);
+        const desc = JSON.parse(
+          (descRes.content as Array<{ text: string }>)[0].text,
+        );
         expect(desc.tamano).toBe(6);
 
-        const cliRes = await client2.callTool({ name: "segmento_de_cliente", arguments: { cliente_id: 1 } });
+        const cliRes = await client2.callTool({
+          name: "segmento_de_cliente",
+          arguments: { cliente_id: 1 },
+        });
         expect(cliRes.isError).toBeFalsy();
-        const cli = JSON.parse((cliRes.content as Array<{ text: string }>)[0].text);
+        const cli = JSON.parse(
+          (cliRes.content as Array<{ text: string }>)[0].text,
+        );
         expect(cli.segmento_id).toBe(0);
 
-        const segNoExiste = await client2.callTool({ name: "describir_segmento", arguments: { segmento_id: 9 } });
-        expect(JSON.parse((segNoExiste.content as Array<{ text: string }>)[0].text).codigo).toBe("NO_ENCONTRADO");
+        const segNoExiste = await client2.callTool({
+          name: "describir_segmento",
+          arguments: { segmento_id: 9 },
+        });
+        expect(
+          JSON.parse((segNoExiste.content as Array<{ text: string }>)[0].text)
+            .codigo,
+        ).toBe("NO_ENCONTRADO");
 
-        const cliNoExiste = await client2.callTool({ name: "segmento_de_cliente", arguments: { cliente_id: 9999 } });
-        expect(JSON.parse((cliNoExiste.content as Array<{ text: string }>)[0].text).codigo).toBe("NO_ENCONTRADO");
+        const cliNoExiste = await client2.callTool({
+          name: "segmento_de_cliente",
+          arguments: { cliente_id: 9999 },
+        });
+        expect(
+          JSON.parse((cliNoExiste.content as Array<{ text: string }>)[0].text)
+            .codigo,
+        ).toBe("NO_ENCONTRADO");
       } finally {
         await client2.close();
       }
@@ -377,7 +449,12 @@ describe("Tools MCP de K-means por rol", () => {
 
   it("devuelve NO_DISPONIBLE si BD_MCP_URL no está configurada", async () => {
     const sinBd = crearServidorHttp(
-      { host: "127.0.0.1", puerto: 0, jwtSecreto: SECRETO, origenesPermitidos: [] },
+      {
+        host: "127.0.0.1",
+        puerto: 0,
+        jwtSecreto: SECRETO,
+        origenesPermitidos: [],
+      },
       artefactosVacios(),
     );
     await new Promise<void>((resolve) => sinBd.listen(0, "127.0.0.1", resolve));
@@ -387,12 +464,19 @@ describe("Tools MCP de K-means por rol", () => {
       firmarJwt({ sub: "gerente", rol: "gerente", exp: ahora() + 300 }),
     );
     try {
-      const res = await client.callTool({ name: "evaluar_k", arguments: { k_min: 2, k_max: 4 } });
+      const res = await client.callTool({
+        name: "evaluar_k",
+        arguments: { k_min: 2, k_max: 4 },
+      });
       expect(res.isError).toBe(true);
-      expect(JSON.parse((res.content as Array<{ text: string }>)[0].text).codigo).toBe("NO_DISPONIBLE");
+      expect(
+        JSON.parse((res.content as Array<{ text: string }>)[0].text).codigo,
+      ).toBe("NO_DISPONIBLE");
     } finally {
       await client.close();
-      await new Promise<void>((resolve, reject) => sinBd.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) =>
+        sinBd.close((err) => (err ? reject(err) : resolve())),
+      );
     }
   });
 });
