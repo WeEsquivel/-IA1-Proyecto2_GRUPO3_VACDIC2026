@@ -83,6 +83,18 @@ pytest -q limpieza
 
 Solo necesitan pandas y pytest (no hay base de datos), así que corren también en CI. Una prueba verifica que **datos ya limpios pasan sin cambios** con otra configuración y otras tablas, que es lo que se evalúa con los datos nuevos.
 
+## Atípicos y nombres
+
+- **Rangos de negocio** (`Rango`): un precio de cero, una cantidad negativa o un descuento de 150 % son
+  imposibles. Cada regla trae su `decision` (`excluir`, `corregir` con la mediana de su grupo, `conservar`) y su
+  `motivo`, que aparece en el reporte.
+- **IQR** (`Iqr`): fuera de Q1 − k·IQR / Q3 + k·IQR dentro de cada grupo. Con `k=10` en las cantidades, un 999
+  entre compras de 1 a 3 unidades se detecta y una compra grande normal no. Si el grupo es casi constante
+  (IQR = 0) se compara con la mediana; los grupos de menos de `min_grupo` datos no se evalúan.
+- **Nombres** (`Nombre`): `Bayer`, `BAYER S.A.` y `bayer ` pasan a una sola forma (la más frecuente, sin sufijo de
+  empresa). Con `difuso=True` también se unen las variantes con error de escritura (similitud de 0.88 o más), y
+  `Config.equivalencias` permite fijar a mano `{"mk": "Merck"}`.
+
 ## Con otra base de datos
 
 Nada del código conoce la farmacia: las tablas y reglas viven en una `Config`. Para limpiar otra base se
