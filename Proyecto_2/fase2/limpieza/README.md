@@ -83,6 +83,14 @@ pytest -q limpieza
 
 Solo necesitan pandas y pytest (no hay base de datos), así que corren también en CI. Una prueba verifica que **datos ya limpios pasan sin cambios** con otra configuración y otras tablas, que es lo que se evalúa con los datos nuevos.
 
+## Reporte antes y después
+
+`reporte_limpieza.md` y `reporte_limpieza.json` traen, por tabla: filas antes y después, nulos antes y después,
+duplicados (exactos, por clave y lógicos), fechas corregidas y rechazadas, atípicos tratados y nombres
+unificados, además de la decisión que se aplicó en cada regla. Lo que se quita queda en `rechazados/<tabla>.csv`
+con su motivo. Correr el módulo sobre datos que ya estaban limpios devuelve las mismas tablas y un reporte sin
+cambios.
+
 ## Con datos nuevos (o los de práctica)
 
 1. Guardar los CSV en una carpeta **fuera del repositorio** (`practica/` del zip: `producto`, `cliente`, `sucursal`, `venta`, `detalle_venta`; las tablas que falten se avisan y se saltan).
