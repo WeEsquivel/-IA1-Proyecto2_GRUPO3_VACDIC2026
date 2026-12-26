@@ -83,6 +83,14 @@ pytest -q limpieza
 
 Solo necesitan pandas y pytest (no hay base de datos), así que corren también en CI. Una prueba verifica que **datos ya limpios pasan sin cambios** con otra configuración y otras tablas, que es lo que se evalúa con los datos nuevos.
 
+## Reporte antes y después
+
+`reporte_limpieza.md` y `reporte_limpieza.json` traen, por tabla: filas antes y después, nulos antes y después,
+duplicados (exactos, por clave y lógicos), fechas corregidas y rechazadas, atípicos tratados y nombres
+unificados, además de la decisión que se aplicó en cada regla. Lo que se quita queda en `rechazados/<tabla>.csv`
+con su motivo. Correr el módulo sobre datos que ya estaban limpios devuelve las mismas tablas y un reporte sin
+cambios.
+
 ## Atípicos y nombres
 
 - **Rangos de negocio** (`Rango`): un precio de cero, una cantidad negativa o un descuento de 150 % son
