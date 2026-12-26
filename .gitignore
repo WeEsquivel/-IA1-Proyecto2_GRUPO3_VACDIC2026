@@ -71,6 +71,7 @@ datos/
 data/
 **/datos_practica/
 *.csv
+!**/fase2/reportes/*.csv
 *.parquet
 *.dump
 *.backup

@@ -1,0 +1,77 @@
+sucursal,producto,laboratorio,pronostico_4_sem,stock_seguridad,existencias,comprar,inversion_q
+Escuintla,Aspirina · tabletas 500 mg x 20,Bayer,3.4,4.8,57,0,0.0
+Escuintla,Ácido acetilsalicílico · tabletas 500 mg x 20,Genfar,3.1,4.6,26,0,0.0
+Escuintla,Acetaminofén · tabletas 500 mg x 24,Genfar,12.9,11.1,25,0,0.0
+Escuintla,Ibuprofeno · tabletas 400 mg x 20,Pfizer,7.5,6.1,43,0,0.0
+Escuintla,Antigripal · sobres x 10,Genfar,20.1,9.8,60,0,0.0
+Escuintla,Jarabe para la tos · frasco 120 ml,Pfizer,7.8,5.4,96,0,0.0
+Escuintla,Pañuelos desechables · caja x 100,Genfar,11.1,9.4,74,0,0.0
+Escuintla,Vitamina C · tabletas efervescentes x 10,Genfar,6.2,6.9,60,0,0.0
+Escuintla,Suero oral · sobre 1 L,Genfar,6.0,4.8,33,0,0.0
+Escuintla,Omeprazol · cápsulas 20 mg x 14,Pfizer,3.9,6.2,52,0,0.0
+Escuintla,Amoxicilina · cápsulas 500 mg x 21,Genfar,3.3,6.3,93,0,0.0
+Escuintla,Loratadina · tabletas 10 mg x 10,Genfar,3.3,6.3,97,0,0.0
+Escuintla,Metformina · tabletas 850 mg x 30,Pfizer,3.1,7.1,60,0,0.0
+Escuintla,Bloqueador solar · tubo 120 ml,Pfizer,3.2,6.1,49,0,0.0
+Escuintla,Suero Antigamma · ampolla 10 ml,Stark Industries Farma,0.1,3.7,86,0,0.0
+Escuintla,Simbiolax · cápsulas x 10,Oscorp,0.0,3.2,36,0,0.0
+Escuintla,Vibranium-C · tabletas efervescentes x 10,Laboratorios Wakanda,0.9,4.9,59,0,0.0
+Escuintla,Multiversina · tabletas 50 mg x 12,Stark Industries Farma,1.4,4.6,66,0,0.0
+Escuintla,Latverina · tabletas x 7,Farmacéutica de Latveria,0.0,3.2,81,0,0.0
+Quetzaltenango,Aspirina · tabletas 500 mg x 20,Bayer,7.4,4.8,31,0,0.0
+Quetzaltenango,Ácido acetilsalicílico · tabletas 500 mg x 20,Genfar,4.9,4.6,85,0,0.0
+Quetzaltenango,Acetaminofén · tabletas 500 mg x 24,Genfar,15.5,11.1,45,0,0.0
+Quetzaltenango,Ibuprofeno · tabletas 400 mg x 20,Pfizer,12.3,6.1,68,0,0.0
+Quetzaltenango,Antigripal · sobres x 10,Genfar,27.4,9.8,83,0,0.0
+Quetzaltenango,Jarabe para la tos · frasco 120 ml,Pfizer,10.8,5.4,23,0,0.0
+Quetzaltenango,Pañuelos desechables · caja x 100,Genfar,18.8,9.4,93,0,0.0
+Quetzaltenango,Vitamina C · tabletas efervescentes x 10,Genfar,10.1,6.9,95,0,0.0
+Quetzaltenango,Suero oral · sobre 1 L,Genfar,10.3,4.8,76,0,0.0
+Quetzaltenango,Omeprazol · cápsulas 20 mg x 14,Pfizer,7.2,6.2,44,0,0.0
+Quetzaltenango,Amoxicilina · cápsulas 500 mg x 21,Genfar,5.7,6.3,52,0,0.0
+Quetzaltenango,Loratadina · tabletas 10 mg x 10,Genfar,7.6,6.3,93,0,0.0
+Quetzaltenango,Metformina · tabletas 850 mg x 30,Pfizer,5.8,7.1,48,0,0.0
+Quetzaltenango,Bloqueador solar · tubo 120 ml,Pfizer,6.3,6.1,35,0,0.0
+Quetzaltenango,Suero Antigamma · ampolla 10 ml,Stark Industries Farma,3.5,3.7,52,0,0.0
+Quetzaltenango,Simbiolax · cápsulas x 10,Oscorp,2.9,3.2,32,0,0.0
+Quetzaltenango,Vibranium-C · tabletas efervescentes x 10,Laboratorios Wakanda,4.2,4.9,97,0,0.0
+Quetzaltenango,Multiversina · tabletas 50 mg x 12,Stark Industries Farma,4.4,4.6,34,0,0.0
+Quetzaltenango,Latverina · tabletas x 7,Farmacéutica de Latveria,1.8,3.2,26,0,0.0
+Zona 1,Pañuelos desechables · caja x 100,Genfar,19.4,9.4,22,7,42.0
+Zona 1,Aspirina · tabletas 500 mg x 20,Bayer,10.0,4.8,26,0,0.0
+Zona 1,Ácido acetilsalicílico · tabletas 500 mg x 20,Genfar,7.7,4.6,72,0,0.0
+Zona 1,Acetaminofén · tabletas 500 mg x 24,Genfar,20.1,11.1,96,0,0.0
+Zona 1,Ibuprofeno · tabletas 400 mg x 20,Pfizer,13.9,6.1,85,0,0.0
+Zona 1,Antigripal · sobres x 10,Genfar,29.3,9.8,49,0,0.0
+Zona 1,Jarabe para la tos · frasco 120 ml,Pfizer,12.5,5.4,20,0,0.0
+Zona 1,Vitamina C · tabletas efervescentes x 10,Genfar,11.5,6.9,52,0,0.0
+Zona 1,Suero oral · sobre 1 L,Genfar,11.4,4.8,48,0,0.0
+Zona 1,Omeprazol · cápsulas 20 mg x 14,Pfizer,11.9,6.2,82,0,0.0
+Zona 1,Amoxicilina · cápsulas 500 mg x 21,Genfar,6.9,6.3,89,0,0.0
+Zona 1,Loratadina · tabletas 10 mg x 10,Genfar,9.6,6.3,41,0,0.0
+Zona 1,Metformina · tabletas 850 mg x 30,Pfizer,10.2,7.1,66,0,0.0
+Zona 1,Bloqueador solar · tubo 120 ml,Pfizer,8.2,6.1,28,0,0.0
+Zona 1,Suero Antigamma · ampolla 10 ml,Stark Industries Farma,4.7,3.7,95,0,0.0
+Zona 1,Simbiolax · cápsulas x 10,Oscorp,5.2,3.2,50,0,0.0
+Zona 1,Vibranium-C · tabletas efervescentes x 10,Laboratorios Wakanda,4.9,4.9,74,0,0.0
+Zona 1,Multiversina · tabletas 50 mg x 12,Stark Industries Farma,6.3,4.6,81,0,0.0
+Zona 1,Latverina · tabletas x 7,Farmacéutica de Latveria,4.1,3.2,50,0,0.0
+Zona 10,Aspirina · tabletas 500 mg x 20,Bayer,7.6,4.8,31,0,0.0
+Zona 10,Ácido acetilsalicílico · tabletas 500 mg x 20,Genfar,6.4,4.6,76,0,0.0
+Zona 10,Acetaminofén · tabletas 500 mg x 24,Genfar,18.4,11.1,78,0,0.0
+Zona 10,Ibuprofeno · tabletas 400 mg x 20,Pfizer,12.6,6.1,30,0,0.0
+Zona 10,Antigripal · sobres x 10,Genfar,25.0,9.8,98,0,0.0
+Zona 10,Jarabe para la tos · frasco 120 ml,Pfizer,10.8,5.4,44,0,0.0
+Zona 10,Pañuelos desechables · caja x 100,Genfar,14.2,9.4,82,0,0.0
+Zona 10,Vitamina C · tabletas efervescentes x 10,Genfar,10.6,6.9,97,0,0.0
+Zona 10,Suero oral · sobre 1 L,Genfar,8.7,4.8,96,0,0.0
+Zona 10,Omeprazol · cápsulas 20 mg x 14,Pfizer,8.1,6.2,86,0,0.0
+Zona 10,Amoxicilina · cápsulas 500 mg x 21,Genfar,5.8,6.3,49,0,0.0
+Zona 10,Loratadina · tabletas 10 mg x 10,Genfar,5.9,6.3,56,0,0.0
+Zona 10,Metformina · tabletas 850 mg x 30,Pfizer,5.4,7.1,75,0,0.0
+Zona 10,Bloqueador solar · tubo 120 ml,Pfizer,4.2,6.1,41,0,0.0
+Zona 10,Suero Antigamma · ampolla 10 ml,Stark Industries Farma,2.6,3.7,68,0,0.0
+Zona 10,Simbiolax · cápsulas x 10,Oscorp,2.3,3.2,26,0,0.0
+Zona 10,Vibranium-C · tabletas efervescentes x 10,Laboratorios Wakanda,3.2,4.9,24,0,0.0
+Zona 10,Multiversina · tabletas 50 mg x 12,Stark Industries Farma,4.8,4.6,26,0,0.0
+Zona 10,Latverina · tabletas x 7,Farmacéutica de Latveria,2.6,3.2,21,0,0.0
