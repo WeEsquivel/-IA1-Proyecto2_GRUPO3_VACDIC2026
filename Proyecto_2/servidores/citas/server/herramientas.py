@@ -93,3 +93,75 @@ def registrar(mcp, contexto) -> None:
         return await en_transaccion(
             ident, lambda conn: operaciones.registrar_asistencia(
                 conn, ident, calendario(), validacion.entero_positivo(cita_id, "cita_id"), asistio))
+
+    # ------------------------------------------------------------------ resources
+    def horarios_de_atencion(conn) -> list[dict]:
+        dias = {1: "lunes", 2: "martes", 3: "miércoles", 4: "jueves", 5: "viernes", 6: "sábado", 7: "domingo"}
+        filas = conn.execute(
+            "SELECT servicio_id, sucursal_id, dia_semana, hora_inicio, hora_fin FROM agenda.horario_atencion "
+            "ORDER BY servicio_id, sucursal_id, dia_semana").fetchall()
+        agrupado: dict[tuple, list] = {}
+        for f in filas:
+            agrupado.setdefault((f["servicio_id"], f["sucursal_id"], f["hora_inicio"], f["hora_fin"]), []).append(f["dia_semana"])
+        return [{"servicio": k[0], "sucursal": k[1], "dias": [dias[d] for d in v],
+                 "horario": f"{k[2]:%H:%M}-{k[3]:%H:%M}"} for k, v in agrupado.items()]
+
+    @mcp.resource("citas://servicios", mime_type="application/json",
+                  description="Catálogo de servicios, duración, sucursales y horarios de atención.")
+    async def recurso_servicios() -> str:
+        import json
+        ident = identidad_actual()
+
+        def leer(conn):
+            return {"servicios": consultas.servicios(conn), "horarios": horarios_de_atencion(conn),
+                    "zona_horaria": "America/Guatemala"}
+        return json.dumps(await en_transaccion(ident, leer), ensure_ascii=False)
+
+    @mcp.resource("citas://politica-cancelacion", mime_type="text/markdown",
+                  description="Plazo y condiciones para cancelar o reprogramar una cita.")
+    async def recurso_politica() -> str:
+        ident = identidad_actual()
+        servicios = await en_transaccion(ident, consultas.servicios)
+        lineas = [f"- {s['nombre']}: hasta {s['plazo_cancelacion_horas']} hora(s) antes de la cita." for s in servicios]
+        return ("# Política de cancelación\n\n"
+                "Una cita se puede cancelar mientras falte al menos el plazo de su servicio:\n\n"
+                + "\n".join(lineas) +
+                "\n\nPasado el plazo, o una vez que la cita comenzó, ya no se puede cancelar desde Robotín; "
+                "hay que hablar con la sucursal.\n\n"
+                "Para reprogramar: se cancela la cita dentro del plazo y se agenda una nueva. "
+                "Ambos pasos piden confirmación.\n")
+
+    @mcp.resource("citas://agenda/{sucursal}/{fecha}", mime_type="application/json",
+                  description="Agenda de una sucursal en una fecha (AAAA-MM-DD).")
+    async def recurso_agenda(sucursal: str, fecha: str) -> str:
+        import json
+        ident = identidad_actual()
+        dia = validacion.fecha(fecha, permitir_pasada=True)
+        datos = await en_transaccion(ident, lambda conn: operaciones.agenda(conn, ident, sucursal, dia))
+        return json.dumps(datos, ensure_ascii=False)
+
+    # ------------------------------------------------------------------ prompts
+    @mcp.prompt(description="Pide los datos que faltan, consulta la disponibilidad, propone horarios y confirma antes de agendar.")
+    def agendar_guiado(servicio: str) -> str:
+        ident = identidad_actual()
+        quien = ("Pregunta para qué cliente es la cita y pide su cliente_id."
+                 if ident.rol == "farmaceutico" else "La cita es para quien está hablando contigo.")
+        return (
+            f"Ayuda a agendar una cita del servicio «{servicio}».\n\n"
+            "1. Si no tienes el servicio exacto, llama a listar_servicios y confirma cuál quiere.\n"
+            f"2. Pregunta lo que falte: la sucursal y el día (AAAA-MM-DD). {quien}\n"
+            "3. Llama a consultar_disponibilidad con el servicio, la sucursal y la fecha.\n"
+            "4. Propón como máximo tres horarios de los libres y deja que elija; no inventes horarios.\n"
+            "5. Antes de agendar, repite servicio, sucursal, día y hora y pide un sí explícito.\n"
+            "6. Solo con ese sí llama a agendar_cita. Si responde CONFLICTO, ofrece otro horario libre.\n"
+            "7. Al terminar, di el número de cita y recuerda que se puede cancelar según citas://politica-cancelacion.")
+
+    @mcp.prompt(description="Resume la agenda del día: citas, espacios libres y asistencia.")
+    def resumen_agenda(sucursal: str, fecha: str) -> str:
+        return (
+            f"Resume la agenda de la sucursal {sucursal} para el {fecha}.\n\n"
+            f"1. Llama a agenda_sucursal con sucursal={sucursal} y fecha={fecha}.\n"
+            "2. Lista las citas por hora: servicio, cliente_id y estado. Separa las canceladas.\n"
+            "3. Para cada servicio con citas, llama a consultar_disponibilidad y menciona los espacios libres que queden.\n"
+            "4. Si el día ya pasó, indica cuántas citas tuvieron asistencia, cuántas no y cuántas faltan por registrar.\n"
+            "5. Termina con una línea de total. No inventes datos que las herramientas no devolvieron.")
