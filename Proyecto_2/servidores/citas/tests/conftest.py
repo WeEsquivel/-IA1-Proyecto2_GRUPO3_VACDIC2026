@@ -110,6 +110,13 @@ def proximo(dia_semana: int, semanas: int = 1) -> date:
     return hoy + timedelta(days=(dia_semana - hoy.isoweekday()) % 7)
 
 
+def dia_unico(dia_semana: int = 1) -> date:
+    """Un día lejano y distinto en cada llamada: las citas canceladas quedan en la tabla (el servidor no
+    puede borrar), así que las pruebas que listan un día completo no deben compartirlo."""
+    import random
+    return proximo(dia_semana, semanas=random.randint(40, 9000))
+
+
 def a_hora(dia: date, hh: int, mm: int = 0) -> datetime:
     return datetime(dia.year, dia.month, dia.day, hh, mm, tzinfo=ZONA)
 
@@ -142,3 +149,31 @@ def herramienta(url, nombre, argumentos, rol="cliente", **extra):
     async def accion(s):
         return await s.call_tool(nombre, argumentos)
     return Respuesta(llamar(url, accion, token(rol=rol, **extra)))
+
+
+def cancelar_todo(base):
+    """Deja la base sin citas activas (lo hace como farmacéutico de cada sucursal, igual que el servidor)."""
+    import psycopg
+    with psycopg.connect(**base.dsn, autocommit=True) as c:
+        for suc in (1, 2, 3, 4):
+            with c.transaction():
+                c.execute("SELECT set_config('app.rol','farmaceutico',true), set_config('app.sucursal_id',%s,true)", (str(suc),))
+                c.execute("UPDATE agenda.cita SET estado='cancelada' WHERE estado='activa'")
+
+
+@pytest.fixture
+def base_limpia(base):
+    cancelar_todo(base)
+    yield base
+    cancelar_todo(base)
+
+
+def insertar_cita(base, sucursal, cliente, servicio, inicio, minutos, evento=None):
+    """Inserta una cita directo en la base (como farmacéutico de esa sucursal): sirve para fechas que
+    la tool rechazaría, como una cita que ya pasó o que empieza en media hora."""
+    from server.autenticacion import Identidad
+    with base.transaccion(Identidad(sub="f", rol="farmaceutico", sucursal_id=sucursal)) as conn:
+        return conn.execute(
+            "INSERT INTO agenda.cita (cliente_id, sucursal_id, servicio_id, inicio, fin, creada_por, google_event_id) "
+            "VALUES (%s,%s,%s,%s,%s,'farmaceutico',%s) RETURNING cita_id",
+            (cliente, sucursal, servicio, inicio, inicio + timedelta(minutes=minutos), evento)).fetchone()["cita_id"]

@@ -85,3 +85,89 @@ def compensar(calendario, calendario_id, evento_id) -> None:
 
 
 
+
+
+COLUMNAS = ("c.cita_id, c.cliente_id, c.sucursal_id, c.servicio_id, s.nombre AS servicio_nombre, "
+            "c.inicio, c.fin, c.estado, c.asistio")
+
+
+def _cita_json(f: dict) -> dict:
+    return dict(cita_id=f["cita_id"], cliente_id=f["cliente_id"], sucursal=f["sucursal_id"],
+                servicio=f["servicio_id"], servicio_nombre=f["servicio_nombre"],
+                inicio=f["inicio"].astimezone(ZONA).isoformat(timespec="minutes"),
+                fin=f["fin"].astimezone(ZONA).isoformat(timespec="minutes"),
+                estado=f["estado"], asistio=f["asistio"])
+
+
+def mis_citas(conn, ident: Identidad) -> list[dict]:
+    """Citas futuras activas. Salen de PostgreSQL: la seguridad por filas deja solo las del cliente del token."""
+    filas = conn.execute(
+        f"SELECT {COLUMNAS} FROM agenda.cita c JOIN agenda.servicio s USING (servicio_id) "
+        "WHERE c.estado = 'activa' AND c.inicio > now() ORDER BY c.inicio").fetchall()
+    return [_cita_json(f) for f in filas]
+
+
+def _buscar(conn, cita_id: int, bloquear: bool = False) -> dict:
+    f = conn.execute(
+        f"SELECT {COLUMNAS}, c.google_event_id, s.plazo_cancelacion_horas AS plazo FROM agenda.cita c "
+        "JOIN agenda.servicio s USING (servicio_id) "
+        "WHERE c.cita_id = %s" + (" FOR UPDATE OF c" if bloquear else ""), (cita_id,)).fetchone()
+    if f is None:     # no existe, o la seguridad por filas no deja verla: para quien pregunta es lo mismo
+        raise ErrorTool("NO_ENCONTRADO", f"No existe la cita {cita_id}.")
+    return f
+
+
+def cancelar(conn, ident: Identidad, calendario, cita_id: int):
+    from .validacion import ahora
+
+    if ident.rol not in ("cliente", "farmaceutico"):
+        raise ErrorTool("PERMISO_DENEGADO", "Tu rol no puede cancelar citas.")
+    f = _buscar(conn, cita_id, bloquear=True)
+    if f["estado"] != "activa":
+        raise ErrorTool("CONFLICTO", "La cita ya estaba cancelada.")
+    if f["inicio"] <= ahora():
+        raise ErrorTool("CONFLICTO", "La cita ya comenzó o pasó: no se puede cancelar.")
+    limite = f["inicio"] - timedelta(hours=f["plazo"])
+    if ahora() > limite:
+        raise ErrorTool(
+            "CONFLICTO",
+            f"Fuera del plazo de cancelación: {f['servicio_nombre']} se cancela con al menos {f['plazo']} "
+            f"hora(s) de anticipación (hasta {limite.astimezone(ZONA):%Y-%m-%d %H:%M}).")
+    actualizadas = conn.execute("UPDATE agenda.cita SET estado = 'cancelada' WHERE cita_id = %s", (cita_id,)).rowcount
+    if actualizadas != 1:
+        raise ErrorTool("PERMISO_DENEGADO", "No tienes permiso para cancelar esta cita.")
+    calendario_id = consultas.calendario_de(conn, f["sucursal_id"])
+    if f["google_event_id"] and calendario_id:
+        calendario.borrar_evento(calendario_id, f["google_event_id"])     # si falla: ROLLBACK, sigue activa
+    return dict(cita_id=cita_id, estado="cancelada")
+
+
+def agenda(conn, ident: Identidad, sucursal, dia) -> dict:
+    suc = consultas.resolver_sucursal(conn, sucursal)
+    if ident.rol == "farmaceutico" and suc["sucursal_id"] != ident.sucursal_id:
+        raise ErrorTool("PERMISO_DENEGADO", "Un farmacéutico solo ve la agenda de su sucursal.")
+    desde = datetime.combine(dia, datetime.min.time(), tzinfo=ZONA)
+    filas = conn.execute(
+        f"SELECT {COLUMNAS} FROM agenda.cita c JOIN agenda.servicio s USING (servicio_id) "
+        "WHERE c.sucursal_id = %s AND c.inicio >= %s AND c.inicio < %s ORDER BY c.inicio",
+        (suc["sucursal_id"], desde, desde + timedelta(days=1))).fetchall()
+    return dict(sucursal=suc["sucursal_id"], sucursal_nombre=suc["sucursal_nombre"], fecha=dia.isoformat(),
+                citas=[_cita_json(f) for f in filas])
+
+
+def registrar_asistencia(conn, ident: Identidad, calendario, cita_id: int, asistio: bool):
+    from .validacion import ahora
+
+    if ident.rol != "farmaceutico":
+        raise ErrorTool("PERMISO_DENEGADO", "Solo el farmacéutico registra la asistencia.")
+    f = _buscar(conn, cita_id, bloquear=True)
+    if f["estado"] != "activa":
+        raise ErrorTool("CONFLICTO", "La cita está cancelada: no tiene asistencia que registrar.")
+    if f["inicio"] > ahora():
+        raise ErrorTool("CONFLICTO", "La cita todavía no ha comenzado.")
+    if conn.execute("UPDATE agenda.cita SET asistio = %s WHERE cita_id = %s", (asistio, cita_id)).rowcount != 1:
+        raise ErrorTool("PERMISO_DENEGADO", "No tienes permiso para modificar esta cita.")
+    calendario_id = consultas.calendario_de(conn, f["sucursal_id"])
+    if f["google_event_id"] and calendario_id:
+        calendario.marcar_asistencia(calendario_id, f["google_event_id"], asistio)
+    return dict(cita_id=cita_id, asistio=asistio)

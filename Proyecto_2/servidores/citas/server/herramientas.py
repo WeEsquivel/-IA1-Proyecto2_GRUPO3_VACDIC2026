@@ -58,3 +58,38 @@ def registrar(mcp, contexto) -> None:
                 raise
 
         return await asyncio.to_thread(trabajo)
+
+    def en_transaccion(ident, funcion):
+        def trabajo():
+            with contexto.base.transaccion(ident) as conn:
+                return funcion(conn)
+        return asyncio.to_thread(trabajo)
+
+    @mcp.tool()
+    async def mis_citas() -> dict:
+        """Citas futuras del cliente del token, leídas de PostgreSQL con seguridad por filas."""
+        ident = identidad_actual()
+        return {"citas": await en_transaccion(ident, lambda conn: operaciones.mis_citas(conn, ident))}
+
+    @mcp.tool()
+    async def cancelar_cita(cita_id: int) -> dict:
+        """Cancela una cita propia (o de su sucursal, si quien cancela es el farmacéutico) dentro del plazo
+        de la política: la marca como cancelada y borra el evento del calendario."""
+        ident = identidad_actual()
+        return await en_transaccion(
+            ident, lambda conn: operaciones.cancelar(conn, ident, calendario(), validacion.entero_positivo(cita_id, "cita_id")))
+
+    @mcp.tool()
+    async def agenda_sucursal(sucursal: str | int, fecha: str) -> dict:
+        """Citas del día en una sucursal con servicio, cliente y estado. fecha: AAAA-MM-DD."""
+        ident = identidad_actual()
+        dia = validacion.fecha(fecha, permitir_pasada=True)
+        return await en_transaccion(ident, lambda conn: operaciones.agenda(conn, ident, sucursal, dia))
+
+    @mcp.tool()
+    async def registrar_asistencia(cita_id: int, asistio: bool) -> dict:
+        """Marca si el cliente asistió a una cita de su sucursal (en la base y en el evento del calendario)."""
+        ident = identidad_actual()
+        return await en_transaccion(
+            ident, lambda conn: operaciones.registrar_asistencia(
+                conn, ident, calendario(), validacion.entero_positivo(cita_id, "cita_id"), asistio))
