@@ -96,3 +96,49 @@ def peticion(url, cabeceras=None):
                          "clientInfo": {"name": "prueba", "version": "0"}}}
     h = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", **(cabeceras or {})}
     return httpx.post(url, json=cuerpo, headers=h, timeout=10)
+
+
+# ---- datos para las pruebas con base y calendario simulado ----
+from datetime import date, datetime, timedelta  # noqa: E402
+
+from server.calendario import ZONA, CalendarioSimulado  # noqa: E402
+
+
+def proximo(dia_semana: int, semanas: int = 1) -> date:
+    """Próxima fecha con ese día ISO (1 = lunes), al menos `semanas` semanas adelante."""
+    hoy = date.today() + timedelta(weeks=semanas)
+    return hoy + timedelta(days=(dia_semana - hoy.isoweekday()) % 7)
+
+
+def a_hora(dia: date, hh: int, mm: int = 0) -> datetime:
+    return datetime(dia.year, dia.month, dia.day, hh, mm, tzinfo=ZONA)
+
+
+@pytest.fixture
+def calendario():
+    return CalendarioSimulado()
+
+
+@pytest.fixture
+def url_citas(base, calendario):
+    puerto = puerto_libre()
+    servidor = arrancar(crear_app(SECRETO, Contexto(base=base, calendario=calendario)), puerto)
+    yield f"http://127.0.0.1:{puerto}/mcp"
+    servidor.should_exit = True
+
+
+class Respuesta:
+    """Resultado de una tool: isError, los datos ya convertidos de JSON y el código de error."""
+
+    def __init__(self, r):
+        import json
+        self.isError = r.isError
+        self.datos = r.structuredContent if r.structuredContent is not None else json.loads(r.content[0].text)
+        self.codigo = self.datos.get("codigo") if r.isError else None
+        self.structuredContent = self.datos
+
+
+def herramienta(url, nombre, argumentos, rol="cliente", **extra):
+    async def accion(s):
+        return await s.call_tool(nombre, argumentos)
+    return Respuesta(llamar(url, accion, token(rol=rol, **extra)))
