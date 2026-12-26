@@ -48,7 +48,7 @@ def crear_bd_falsa(secreto: str) -> FastMCP:
     )
 
     @bd.tool()
-    def consultar(sql: str, limite: int = 100) -> dict:
+    def consultar(sql: str) -> dict:
         peticiones_bd.append(sql)
         termino = re.search(r"LIKE '%([^%]+)%'", sql).group(1)
         sucursal = re.search(r"i\.sucursal\)?, '[^']*', '[^']*'\) = '([^']+)'", sql)
