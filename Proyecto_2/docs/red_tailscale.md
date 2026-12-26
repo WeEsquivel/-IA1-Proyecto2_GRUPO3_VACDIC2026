@@ -40,7 +40,12 @@
 
 ### B2. Instalar y conectar el equipo
 
-- **Windows y macOS:** descarga el instalador desde <https://tailscale.com/download>, instálalo, abre Tailscale e inicia sesión con **la misma identidad con la que aceptaste la invitación**.
+- **Windows:** instala con `winget` (PowerShell) o descarga el instalador desde <https://tailscale.com/download>:
+  ```powershell
+  winget install --id Tailscale.Tailscale -e
+  ```
+  Abre Tailscale desde el menú Inicio e inicia sesión con **la misma identidad con la que aceptaste la invitación**. Después **cierra y vuelve a abrir PowerShell** para que reconozca el comando `tailscale`.
+- **macOS:** descarga el instalador desde <https://tailscale.com/download>, instálalo, abre Tailscale e inicia sesión con **la misma identidad con la que aceptaste la invitación**.
 - **Linux:**
   ```bash
   curl -fsSL https://tailscale.com/install.sh | sh
@@ -85,6 +90,10 @@ Por defecto, el sistema operativo puede bloquear lo que llegue desde otra comput
   New-NetFirewallRule -DisplayName "Robotin (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 8001-8005 -RemoteAddress 100.64.0.0/10 -Action Allow
   ```
   La regla solo acepta conexiones que vienen de la red de Tailscale (`100.64.0.0/10`).
+  Si pruebas con el servidor de ejemplo (puerto **8010**, ver B8), agrega una regla aparte, también solo para la red de Tailscale:
+  ```powershell
+  New-NetFirewallRule -DisplayName "Robotin ejemplo MCP 8010 (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 8010 -RemoteAddress 100.64.0.0/10 -Action Allow
+  ```
 - **macOS:** la primera vez que un programa escuche en un puerto, el sistema pregunta si permites conexiones entrantes; responde **Permitir**.
 - **Linux con `ufw`:**
   ```bash
@@ -112,6 +121,23 @@ Esto confirma que otra persona puede llegar a un servicio tuyo. Quien tiene los 
 - Con Docker, publica los puertos en el compose (por ejemplo `"8001:8001"`).
 - Las contraseñas y el secreto de los tokens van por `.env`, nunca por el repositorio.
 
+### B8. Probar un servidor MCP desde otra computadora (Issue #10)
+
+Con el servidor de ejemplo de [`servidores/ejemplos/python`](../servidores/ejemplos/python/README.md) corriendo en tu equipo (puerto 8010, `0.0.0.0`):
+
+1. **Quien levanta el servidor** comprueba su dirección y que escucha: `tailscale ip -4`.
+2. **Quien prueba** (otra computadora) revisa que el puerto responde:
+   ```powershell
+   Test-NetConnection robotin-int2 -Port 8010
+   ```
+   `TcpTestSucceeded : True` significa que llega. Si dice `False`, revisa B5 y B7.
+3. Abre el Inspector apuntando al servidor del compañero (usa su nombre o su `100.x.y.z`):
+   ```powershell
+   npx @modelcontextprotocol/inspector --web --transport http --server-url http://robotin-int2:8010/mcp
+   ```
+   Guía completa del Inspector y capturas en [`mcp-inspector.md`](mcp-inspector.md).
+4. La dirección `http://127.0.0.1:6274/?MCP_INSPECTOR_API_TOKEN=...` que imprime el Inspector es **solo de tu propia computadora** y lleva un token: no la compartas ni la pegues en issues o capturas.
+
 ## Problemas frecuentes
 
 | Qué pasa | Probable causa y solución |
@@ -119,7 +145,8 @@ Esto confirma que otra persona puede llegar a un servicio tuyo. Quien tiene los 
 | `tailscale status` no muestra a los demás | Estás conectado a tu red personal en lugar de la del grupo. Cambia de cuenta en el menú de Tailscale |
 | El enlace de invitación no sirve | Se usó antes, venció o es de otra persona. El administrador genera uno nuevo |
 | `tailscale ping` funciona pero `curl` no | Firewall (B5) o el servidor escucha en `127.0.0.1` (B7) |
-| `tailscale` no se reconoce en Windows | Cierra y vuelve a abrir PowerShell; si sigue, reinicia sesión o usa el icono de Tailscale |
+| `tailscale` no se reconoce en Windows | Cierra y vuelve a abrir PowerShell. Si sigue: confirma que está instalado con `Test-Path "C:\Program Files\Tailscale\tailscale.exe"` y, solo en esa ventana, `$env:Path += ";C:\Program Files\Tailscale"`. Si da `False`, instala con `winget install --id Tailscale.Tailscale -e` |
+| `Test-NetConnection` da `False` en el puerto 8010 | Falta la regla de firewall de B5 o el servidor escucha en `127.0.0.1` |
 | Falla desde la red de la universidad | Tailscale suele funcionar igual a través de relés; prueba otra red o datos del teléfono para descartar |
 | El nombre no resuelve | Usa la dirección `100.x.y.z` que muestra `tailscale ip -4` mientras se arregla |
 
