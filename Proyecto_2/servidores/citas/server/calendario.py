@@ -10,8 +10,8 @@ Google: cuenta de servicio con los calendarios compartidos con permiso de cambio
 agrega como invitado. El id de la cita queda en las propiedades extendidas privadas del evento.
 Las credenciales viven fuera del repositorio (GOOGLE_CREDENCIALES_RUTA) y no se escriben en bitácoras.
 """
-import itertools
 import os
+import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -99,7 +99,6 @@ class CalendarioSimulado:
         self.eventos: dict[str, dict] = {}
         self.bloqueos: list[tuple[str, datetime, datetime]] = []
         self.falla = False                     # True: toda llamada falla como si Google estuviera caído
-        self._ids = itertools.count(1)
 
     def _revisar(self):
         if self.falla:
@@ -117,7 +116,7 @@ class CalendarioSimulado:
 
     def crear_evento(self, calendario_id, resumen, inicio, fin, cita_id) -> str:
         self._revisar()
-        evento_id = f"evt{next(self._ids)}"
+        evento_id = f"sim{uuid.uuid4().hex[:12]}"
         self.eventos[evento_id] = dict(calendario=calendario_id, resumen=resumen, inicio=inicio, fin=fin,
                                        cita_id=str(cita_id), asistio=None)
         return evento_id
