@@ -2,6 +2,7 @@ import json
 from urllib.parse import quote
 
 import pytest
+from mcp import ClientSession
 from conftest import INVENTARIO, llamar, peticiones_bd, token
 
 
@@ -130,6 +131,20 @@ def test_existencias_rechaza_caracteres_de_sql(url_medicina):
 def test_la_consulta_a_la_bd_usa_token_de_servicio(url_medicina):
     llamar_tool(url_medicina, "revisar_existencias", {"medicamento": "loratadina", "sucursal": "Zona 10"})
     assert any("loratadina" in sql for sql in peticiones_bd)
+
+
+def test_a_consultar_solo_se_le_manda_sql(url_medicina, monkeypatch):
+    original = ClientSession.call_tool
+    enviados = []
+
+    async def espia(sesion, nombre, argumentos=None, *resto, **opciones):
+        if nombre == "consultar":
+            enviados.append(set(argumentos))
+        return await original(sesion, nombre, argumentos, *resto, **opciones)
+
+    monkeypatch.setattr(ClientSession, "call_tool", espia)
+    llamar_tool(url_medicina, "revisar_existencias", {"medicamento": "loratadina"})
+    assert enviados == [{"sql"}]
 
 
 def test_alternativa_con_existencias(url_medicina):
