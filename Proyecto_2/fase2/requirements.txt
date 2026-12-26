@@ -1,1 +1,5 @@
 -r reglas/requirements.txt
+sqlalchemy
+matplotlib
+jupyter
+papermill
