@@ -125,7 +125,7 @@ def test_evaluar_clasificadores_completo_y_reproducible():
     r1 = evaluar_clasificadores(df_train, df_test, horizonte_dias=60, semilla=42, incluir_cv=True)
     r2 = evaluar_clasificadores(df_train, df_test, horizonte_dias=60, semilla=42, incluir_cv=True)
 
-    esperados = {"linea_base", "linea_base_recencia", *MODELOS_CANDIDATOS}
+    esperados = {"linea_base", "linea_base_recencia", "linea_base_recencia_45d", *MODELOS_CANDIDATOS}
     assert set(r1["holdout"].keys()) == esperados
     assert r1["mejor_modelo"] in MODELOS_CANDIDATOS
     assert r1["holdout"] == r2["holdout"]

@@ -16,6 +16,11 @@ export const VARIABLES_ABANDONO_DEFECTO = [
   "categorias_distintas",
   "pct_receta",
   "antiguedad_dias",
+  "afiliado_lealtad",
+  "tendencia_compras_90d",
+  "pct_uso_promocion",
+  "sucursal_habitual_id",
+  "segmento_kmeans",
 ] as const;
 
 export type NivelRiesgo = "alto" | "medio" | "bajo";
@@ -136,7 +141,54 @@ function redondear(valor: number, decimales = 4): number {
   return Math.round(valor * f) / f;
 }
 
-function extraerValorFeature(c: ClientePerfil, variable: string): number {
+interface SegmentacionModeloJson {
+  variables?: string[];
+  media?: number[];
+  desviacion?: number[];
+  centroides?: number[][];
+}
+
+function asignarSegmentoModelo(
+  c: ClientePerfil,
+  metricas: AbandonoMetricas | null,
+): number {
+  const seg = (metricas as Record<string, unknown> | null)?.segmentacion_kmeans as
+    | SegmentacionModeloJson
+    | undefined;
+  if (
+    !seg ||
+    !Array.isArray(seg.variables) ||
+    !Array.isArray(seg.media) ||
+    !Array.isArray(seg.desviacion) ||
+    !Array.isArray(seg.centroides) ||
+    seg.centroides.length === 0
+  ) {
+    return 0;
+  }
+  const z = seg.variables.map((v, i) => {
+    const raw = extraerValorFeature(c, v, null);
+    const m = seg.media![i] ?? 0;
+    const d = seg.desviacion![i] ?? 1;
+    return (raw - m) / (Math.abs(d) > 1e-12 ? d : 1);
+  });
+  let mejorIdx = 0;
+  let mejorDist = Number.POSITIVE_INFINITY;
+  for (let k = 0; k < seg.centroides.length; k++) {
+    const cent = seg.centroides[k];
+    let dist = 0;
+    for (let j = 0; j < z.length; j++) {
+      const diff = z[j] - (cent[j] ?? 0);
+      dist += diff * diff;
+    }
+    if (dist < mejorDist) {
+      mejorDist = dist;
+      mejorIdx = k;
+    }
+  }
+  return mejorIdx;
+}
+
+function extraerValorFeature(c: ClientePerfil, variable: string, metricas: AbandonoMetricas | null = null): number {
   switch (variable) {
     case "recencia_dias":
       return c.recencia_dias;
@@ -156,6 +208,14 @@ function extraerValorFeature(c: ClientePerfil, variable: string): number {
       return c.antiguedad_dias;
     case "afiliado_lealtad":
       return c.afiliado_lealtad ? 1 : 0;
+    case "tendencia_compras_90d":
+      return c.tendencia_compras_90d ?? 0;
+    case "pct_uso_promocion":
+      return c.pct_uso_promocion ?? 0;
+    case "sucursal_habitual_id":
+      return c.sucursal_habitual_id ?? 0;
+    case "segmento_kmeans":
+      return asignarSegmentoModelo(c, metricas);
     default:
       throw new ErrorAbandono(
         "ERROR_INTERNO",
@@ -340,11 +400,12 @@ async function predecirCliente(
   cliente: ClientePerfil,
   variables: string[],
   crearTensor?: CrearTensorFn,
+  metricas: AbandonoMetricas | null = null,
 ): Promise<{ probabilidad: number; valores: Record<string, number> }> {
   const valores: Record<string, number> = {};
   const arreglo = new Float32Array(variables.length);
   variables.forEach((v, idx) => {
-    const val = extraerValorFeature(cliente, v);
+    const val = extraerValorFeature(cliente, v, metricas);
     valores[v] = redondear(val, v === "pct_receta" ? 4 : 2);
     arreglo[idx] = val;
   });
@@ -414,6 +475,7 @@ export async function calcularRiesgoAbandono(
     cliente,
     variables,
     opciones.crearTensor,
+    metricas,
   );
   const promedios = calcularPromedios(clientes);
   const seg = obtenerSegmentoAsignado(

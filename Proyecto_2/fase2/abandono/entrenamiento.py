@@ -19,13 +19,16 @@ from sklearn.metrics import (
 )
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
 
 from .datos import normalizar_tablas
 from .etiquetas import construir_dataset, construir_dataset_cortes
+from .segmentacion import VARIABLES_MODELO, SegmentadorKmeans
 from .variables import VARIABLES, normalizar_fecha_corte
 
 MODELOS_CANDIDATOS: tuple[str, ...] = (
     "regresion_logistica",
+    "arbol_decision",
     "bosque_aleatorio",
     "gradient_boosting",
 )
@@ -46,7 +49,7 @@ def _prob_clase_positiva(modelo: Any, x: np.ndarray) -> np.ndarray:
 
 
 def construir_modelos(semilla: int = 42) -> dict[str, Any]:
-    """Devuelve la linea base y los tres clasificadores exportables a ONNX."""
+    """Devuelve la linea base y los cuatro clasificadores exportables a ONNX."""
     return {
         "linea_base": DummyClassifier(strategy="most_frequent"),
         "regresion_logistica": Pipeline(
@@ -61,6 +64,12 @@ def construir_modelos(semilla: int = 42) -> dict[str, Any]:
                     ),
                 ),
             ]
+        ),
+        "arbol_decision": DecisionTreeClassifier(
+            max_depth=4,
+            min_samples_leaf=5,
+            class_weight="balanced",
+            random_state=semilla,
         ),
         "bosque_aleatorio": RandomForestClassifier(
             n_estimators=200,
@@ -78,10 +87,27 @@ def construir_modelos(semilla: int = 42) -> dict[str, Any]:
     }
 
 
+def preparar_matrices_con_segmento(
+    df_train: pd.DataFrame,
+    df_eval: pd.DataFrame,
+    semilla: int = 42,
+    k_segmentos: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, SegmentadorKmeans]:
+    """Ajusta K-means solo en df_train y agrega segmento_kmeans a ambos conjuntos."""
+    seg = SegmentadorKmeans().fit(df_train, k=k_segmentos, semilla=semilla)
+    tr = seg.agregar_columna(df_train)
+    ev = seg.agregar_columna(df_eval)
+    return (
+        tr[list(VARIABLES_MODELO)].to_numpy(dtype=np.float32),
+        ev[list(VARIABLES_MODELO)].to_numpy(dtype=np.float32),
+        seg,
+    )
+
+
 def generar_cortes_entrenamiento(
     fecha_min: str | pd.Timestamp,
     fecha_corte_test: str | pd.Timestamp,
-    horizonte_dias: int = 90,
+    horizonte_dias: int = 60,
     paso_dias: int = 30,
     min_historia_dias: int = 90,
 ) -> list[str]:
@@ -114,7 +140,7 @@ def generar_cortes_entrenamiento(
 def particion_temporal(
     tablas: dict[str, pd.DataFrame],
     fecha_corte_test: str | pd.Timestamp | None = None,
-    horizonte_dias: int = 90,
+    horizonte_dias: int = 60,
     paso_dias: int = 30,
     min_historia_dias: int = 90,
     solo_activos: bool = False,
@@ -234,6 +260,7 @@ def _validacion_cruzada_temporal(
     semilla: int,
     umbral: float,
     nombres_modelos: tuple[str, ...],
+    k_segmentos: int | None = None,
 ) -> dict[str, dict[str, Any]]:
     cortes = sorted(df_train["fecha_corte"].unique().tolist())
     acumulado: dict[str, list[dict[str, Any]]] = {n: [] for n in nombres_modelos}
@@ -246,9 +273,10 @@ def _validacion_cruzada_temporal(
         if sub_train["abandono"].nunique() < 2 or sub_val["abandono"].nunique() < 2:
             continue
 
-        x_tr = sub_train[list(VARIABLES)].to_numpy(dtype=np.float32)
+        x_tr, x_va, _ = preparar_matrices_con_segmento(
+            sub_train, sub_val, semilla=semilla, k_segmentos=k_segmentos
+        )
         y_tr = sub_train["abandono"].to_numpy(dtype=int)
-        x_va = sub_val[list(VARIABLES)].to_numpy(dtype=np.float32)
         y_va = sub_val["abandono"].to_numpy(dtype=int)
 
         modelos_fold = construir_modelos(semilla=semilla)
@@ -278,15 +306,17 @@ def _validacion_cruzada_temporal(
 def evaluar_clasificadores(
     df_train: pd.DataFrame,
     df_test: pd.DataFrame,
-    horizonte_dias: int = 90,
+    horizonte_dias: int = 60,
     semilla: int = 42,
     umbral: float = 0.5,
     incluir_cv: bool = True,
+    k_segmentos: int | None = None,
 ) -> dict[str, Any]:
-    """Entrena linea base y tres clasificadores y evalua holdout, activos y CV temporal."""
-    x_train = df_train[list(VARIABLES)].to_numpy(dtype=np.float32)
+    """Entrena lineas base y cuatro clasificadores y evalua holdout, activos y CV temporal."""
+    x_train, x_test, seg = preparar_matrices_con_segmento(
+        df_train, df_test, semilla=semilla, k_segmentos=k_segmentos
+    )
     y_train = df_train["abandono"].to_numpy(dtype=int)
-    x_test = df_test[list(VARIABLES)].to_numpy(dtype=np.float32)
     y_test = df_test["abandono"].to_numpy(dtype=int)
 
     mask_activos = (df_test["recencia_dias"] <= horizonte_dias).to_numpy()
@@ -305,13 +335,13 @@ def evaluar_clasificadores(
                 y_test[mask_activos], probs[mask_activos], umbral=umbral
             )
 
-    # Referencia heuristica simple: marca abandono si ya supero el horizonte sin comprar.
-    probs_recencia = (df_test["recencia_dias"] > horizonte_dias).astype(float).to_numpy()
-    resultados_holdout["linea_base_recencia"] = calcular_metricas(y_test, probs_recencia, umbral=umbral)
-    if hay_activos:
-        resultados_activos["linea_base_recencia"] = calcular_metricas(
-            y_test[mask_activos], probs_recencia[mask_activos], umbral=umbral
-        )
+    for clave, corte_rec in (("linea_base_recencia", horizonte_dias), ("linea_base_recencia_45d", 45)):
+        probs_rec = (df_test["recencia_dias"] > corte_rec).astype(float).to_numpy()
+        resultados_holdout[clave] = calcular_metricas(y_test, probs_rec, umbral=umbral)
+        if hay_activos:
+            resultados_activos[clave] = calcular_metricas(
+                y_test[mask_activos], probs_rec[mask_activos], umbral=umbral
+            )
 
     mejor_modelo = max(
         MODELOS_CANDIDATOS,
@@ -319,7 +349,9 @@ def evaluar_clasificadores(
     )
 
     salida: dict[str, Any] = {
-        "variables": list(VARIABLES),
+        "variables_base": list(VARIABLES),
+        "variables": list(VARIABLES_MODELO),
+        "segmentacion_kmeans": seg.parametros(),
         "semilla": int(semilla),
         "umbral": float(umbral),
         "holdout": resultados_holdout,
@@ -332,6 +364,7 @@ def evaluar_clasificadores(
             semilla=semilla,
             umbral=umbral,
             nombres_modelos=tuple(modelos.keys()),
+            k_segmentos=k_segmentos,
         )
     return salida
 
@@ -342,13 +375,13 @@ def formatear_tabla_comparativa(resultado: dict[str, Any]) -> str:
         return "N/A" if val is None else f"{val:.4f}"
 
     lineas = [
-        f"{'modelo':<22} {'acc':>7} {'prec':>7} {'rec':>7} {'f1':>7} {'roc_auc':>8} {'pr_auc':>8} {'brier':>7}",
-        "-" * 80,
+        f"{'modelo':<26} {'acc':>7} {'prec':>7} {'rec':>7} {'f1':>7} {'roc_auc':>8} {'pr_auc':>8} {'brier':>7}",
+        "-" * 84,
     ]
     for nombre, m in resultado["holdout"].items():
         marca = " *" if nombre == resultado["mejor_modelo"] else ""
         lineas.append(
-            f"{nombre + marca:<22} {_fmt(m['accuracy']):>7} {_fmt(m['precision']):>7} "
+            f"{nombre + marca:<26} {_fmt(m['accuracy']):>7} {_fmt(m['precision']):>7} "
             f"{_fmt(m['recall']):>7} {_fmt(m['f1']):>7} {_fmt(m['roc_auc']):>8} "
             f"{_fmt(m['pr_auc']):>8} {_fmt(m['brier']):>7}"
         )

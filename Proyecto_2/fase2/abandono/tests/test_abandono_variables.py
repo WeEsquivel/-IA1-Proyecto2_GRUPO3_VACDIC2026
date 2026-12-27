@@ -156,6 +156,9 @@ def test_dataset_y_panel_no_exponen_columnas_futuras_en_variables():
         "pct_receta",
         "antiguedad_dias",
         "afiliado_lealtad",
+        "tendencia_compras_90d",
+        "pct_uso_promocion",
+        "sucursal_habitual_id",
     }
     assert not ds[list(VARIABLES)].isna().any().any()
 
