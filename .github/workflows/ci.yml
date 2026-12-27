@@ -151,6 +151,7 @@ jobs:
         working-directory: ${{ env.RAIZ }}/servidores/marketing
         run: |
           npm ci
+          npm run build
           npm test
 
   # Fase 2: reglas de limpieza y construcción de variables sin datos del futuro.
@@ -183,6 +184,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           [ -f requirements.txt ] && pip install -r requirements.txt
+          [ -f abandono/requirements-export.txt ] && pip install -r abandono/requirements-export.txt
           pip install pytest
 
       # Una regla de limpieza por prueba, y las pruebas de que ninguna variable

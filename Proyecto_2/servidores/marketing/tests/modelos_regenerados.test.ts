@@ -46,8 +46,8 @@ describe("Issue 64 - Modelos regenerados desde el pipeline en Marketing", () => 
       expect(artefactos.reglas.datos?.reglas.length).toBeGreaterThan(0);
       expect(artefactos.abandono.disponible).toBe(true);
       expect(artefactos.abandono.metricas?.modelo).toBe("gradient_boosting");
-      expect(artefactos.abandono.metricas?.umbral).toBe(0.25);
-      expect(artefactos.abandono.metricas?.variables?.length).toBe(9);
+      expect(artefactos.abandono.metricas?.umbral).toBe(0.28);
+      expect(artefactos.abandono.metricas?.variables?.length).toBe(13);
       expect(artefactos.errores).toEqual([]);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
@@ -102,9 +102,9 @@ describe("Issue 64 - Modelos regenerados desde el pipeline en Marketing", () => 
       );
 
       expect(resultado.modelo).toBe("gradient_boosting");
-      expect(resultado.fecha_corte_modelo).toBe("2026-09-01");
-      expect(resultado.umbral).toBe(0.25);
-      expect(resultado.variables_usadas.length).toBe(9);
+      expect(resultado.fecha_corte_modelo).toBe("2026-10-01");
+      expect(resultado.umbral).toBe(0.28);
+      expect(resultado.variables_usadas.length).toBe(13);
       expect(resultado.total_evaluados).toBe(1);
       expect(resultado.total_en_riesgo).toBe(1);
       expect(resultado.clientes[0]?.nivel_riesgo).toBe("medio");

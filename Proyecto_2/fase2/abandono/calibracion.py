@@ -10,9 +10,14 @@ from sklearn.metrics import brier_score_loss, fbeta_score, log_loss
 
 from .entrenamiento import MODELOS_CANDIDATOS, calcular_metricas, construir_modelos
 from .variables import VARIABLES
+from .entrenamiento import preparar_matrices_con_segmento
+from .segmentacion import VARIABLES_MODELO
 
 METODOS_CALIBRACION: tuple[str, ...] = ("sin_calibrar", "sigmoid", "isotonic")
-CRITERIOS_UMBRAL: tuple[str, ...] = ("f1", "f2", "youden")
+CRITERIOS_UMBRAL: tuple[str, ...] = ("f1", "f2", "youden", "costo")
+COSTO_CAMPANA_DEFECTO: float = 25.0
+MARGEN_60D_DEFECTO: float = 200.0
+TASA_RESCATE_DEFECTO: float = 0.40
 UMBRALES_REFERENCIA: tuple[float, ...] = (0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.50, 0.60, 0.70)
 
 
@@ -175,15 +180,16 @@ class CalibradorProbabilidad:
 
 def generar_predicciones_oof_temporal(
     df_train: pd.DataFrame,
-    nombre_modelo: str,
+    nombre_modelo: str = "gradient_boosting",
     semilla: int = 42,
+    k_segmentos: int | None = None,
 ) -> pd.DataFrame:
-    """Genera predicciones OOF con embargo estricto (fin_ventana_subtrain <= corte_val)."""
+    """Genera predicciones out-of-fold temporales sin fuga (incluyendo K-means por fold)."""
     if nombre_modelo not in MODELOS_CANDIDATOS:
         raise ValueError(f"Modelo invalido: {nombre_modelo!r}. Use uno de {MODELOS_CANDIDATOS}.")
 
     cortes = sorted(df_train["fecha_corte"].unique().tolist())
-    filas: list[pd.DataFrame] = []
+    partes: list[pd.DataFrame] = []
 
     for corte_val in cortes:
         sub_train = df_train.loc[df_train["fin_ventana"] <= corte_val]
@@ -193,29 +199,30 @@ def generar_predicciones_oof_temporal(
         if sub_train["abandono"].nunique() < 2:
             continue
 
-        x_tr = sub_train[list(VARIABLES)].to_numpy(dtype=np.float32)
+        x_tr, x_va, _ = preparar_matrices_con_segmento(
+            sub_train, sub_val, semilla=semilla, k_segmentos=k_segmentos
+        )
         y_tr = sub_train["abandono"].to_numpy(dtype=int)
-        x_va = sub_val[list(VARIABLES)].to_numpy(dtype=np.float32)
+        y_va = sub_val["abandono"].to_numpy(dtype=int)
 
         modelo = construir_modelos(semilla=semilla)[nombre_modelo]
         modelo.fit(x_tr, y_tr)
         probs = _prob_clase_positiva(modelo, x_va)
 
-        filas.append(
+        partes.append(
             pd.DataFrame(
                 {
                     "fecha_corte": sub_val["fecha_corte"].to_numpy(),
                     "cliente_id": sub_val["cliente_id"].to_numpy(),
-                    "recencia_dias": sub_val["recencia_dias"].to_numpy(dtype=float),
-                    "y_real": sub_val["abandono"].to_numpy(dtype=int),
+                    "y_real": y_va,
                     "prob_cruda": probs,
                 }
             )
         )
 
-    if not filas:
-        raise ValueError("No se pudieron generar folds OOF temporales con ambas clases en entrenamiento.")
-    return pd.concat(filas, ignore_index=True)
+    if not partes:
+        raise ValueError("No hay suficientes cortes temporales para generar predicciones OOF.")
+    return pd.concat(partes, ignore_index=True)
 
 
 def _metricas_completas(
@@ -240,7 +247,29 @@ def _metricas_completas(
     return m
 
 
-def _puntaje_criterio(y_true: np.ndarray, y_pred: np.ndarray, criterio: str) -> tuple[float, float]:
+def calcular_costo_esperado(
+    tp: int,
+    fp: int,
+    fn: int,
+    costo_campana: float = COSTO_CAMPANA_DEFECTO,
+    margen_60d: float = MARGEN_60D_DEFECTO,
+    tasa_rescate: float = TASA_RESCATE_DEFECTO,
+) -> tuple[float, float]:
+    """Devuelve (costo_total_gtq, ahorro_vs_no_actuar_gtq)."""
+    costo_no_actuar = (tp + fn) * margen_60d
+    costo_total = (tp + fp) * costo_campana + (tp + fn) * margen_60d - tp * tasa_rescate * margen_60d
+    ahorro = costo_no_actuar - costo_total
+    return round(float(costo_total), 2), round(float(ahorro), 2)
+
+
+def _puntaje_criterio(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    criterio: str,
+    costo_campana: float = COSTO_CAMPANA_DEFECTO,
+    margen_60d: float = MARGEN_60D_DEFECTO,
+    tasa_rescate: float = TASA_RESCATE_DEFECTO,
+) -> tuple[float, float]:
     tp = int(((y_true == 1) & (y_pred == 1)).sum())
     fn = int(((y_true == 1) & (y_pred == 0)).sum())
     fp = int(((y_true == 0) & (y_pred == 1)).sum())
@@ -251,6 +280,11 @@ def _puntaje_criterio(y_true: np.ndarray, y_pred: np.ndarray, criterio: str) -> 
         puntaje = float(fbeta_score(y_true, y_pred, beta=1.0, zero_division=0))
     elif criterio == "f2":
         puntaje = float(fbeta_score(y_true, y_pred, beta=2.0, zero_division=0))
+    elif criterio == "costo":
+        costo_total, _ = calcular_costo_esperado(
+            tp, fp, fn, costo_campana=costo_campana, margen_60d=margen_60d, tasa_rescate=tasa_rescate
+        )
+        puntaje = -costo_total
     else:
         fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
         puntaje = recall - fpr
@@ -260,9 +294,12 @@ def _puntaje_criterio(y_true: np.ndarray, y_pred: np.ndarray, criterio: str) -> 
 def seleccionar_umbral(
     y_real: np.ndarray | pd.Series,
     y_prob: np.ndarray | pd.Series,
-    criterio: str = "f2",
+    criterio: str = "costo",
     paso: float = 0.01,
     n_bins: int = 10,
+    costo_campana: float = COSTO_CAMPANA_DEFECTO,
+    margen_60d: float = MARGEN_60D_DEFECTO,
+    tasa_rescate: float = TASA_RESCATE_DEFECTO,
 ) -> dict[str, Any]:
     """Selecciona el umbral optimo sobre probabilidades OOF sin consultar el holdout."""
     if criterio not in CRITERIOS_UMBRAL:
@@ -275,24 +312,36 @@ def seleccionar_umbral(
     rejilla = np.round(np.arange(0.05, 0.9501, paso), 4)
 
     mejor_u = 0.5
-    mejor_clave = (-1.0, -1.0, -1.0)
+    mejor_clave: tuple[float, float, float] | None = None
     mejor_puntaje = 0.0
 
     for u in rejilla:
         umbral = float(u)
         y_pred = (probs >= umbral).astype(int)
-        puntaje, recall = _puntaje_criterio(y_true, y_pred, criterio)
+        puntaje, recall = _puntaje_criterio(
+            y_true, y_pred, criterio,
+            costo_campana=costo_campana, margen_60d=margen_60d, tasa_rescate=tasa_rescate,
+        )
         clave = (round(puntaje, 8), round(recall, 8), -abs(umbral - 0.5))
-        if clave > mejor_clave:
+        if mejor_clave is None or clave > mejor_clave:
             mejor_clave = clave
             mejor_u = umbral
             mejor_puntaje = puntaje
+
+    metricas_oof = _metricas_completas(y_true, probs, umbral=mejor_u, n_bins=n_bins)
+    mc = metricas_oof["matriz_confusion"]
+    costo_total, ahorro = calcular_costo_esperado(
+        mc["tp"], mc["fp"], mc["fn"],
+        costo_campana=costo_campana, margen_60d=margen_60d, tasa_rescate=tasa_rescate,
+    )
+    metricas_oof["costo_total_gtq"] = costo_total
+    metricas_oof["ahorro_vs_no_actuar_gtq"] = ahorro
 
     return {
         "criterio": criterio,
         "umbral": round(float(mejor_u), 4),
         "puntaje_oof": round(float(mejor_puntaje), 4),
-        "metricas_oof": _metricas_completas(y_true, probs, umbral=mejor_u, n_bins=n_bins),
+        "metricas_oof": metricas_oof,
     }
 
 
@@ -332,6 +381,9 @@ def _evaluar_tabla_umbrales(
     y_real: np.ndarray,
     y_prob: np.ndarray,
     umbral_seleccionado: float,
+    costo_campana: float = COSTO_CAMPANA_DEFECTO,
+    margen_60d: float = MARGEN_60D_DEFECTO,
+    tasa_rescate: float = TASA_RESCATE_DEFECTO,
 ) -> list[dict[str, Any]]:
     umbrales = sorted({round(float(u), 4) for u in (*UMBRALES_REFERENCIA, umbral_seleccionado)})
     filas: list[dict[str, Any]] = []
@@ -339,6 +391,11 @@ def _evaluar_tabla_umbrales(
         y_pred = (y_prob >= u).astype(int)
         m = calcular_metricas(y_real, y_prob, umbral=u)
         f2 = round(float(fbeta_score(y_real, y_pred, beta=2.0, zero_division=0)), 4)
+        mc = m["matriz_confusion"]
+        costo_total, ahorro = calcular_costo_esperado(
+            mc["tp"], mc["fp"], mc["fn"],
+            costo_campana=costo_campana, margen_60d=margen_60d, tasa_rescate=tasa_rescate,
+        )
         filas.append(
             {
                 "umbral": u,
@@ -346,10 +403,12 @@ def _evaluar_tabla_umbrales(
                 "recall": m["recall"],
                 "f1": m["f1"],
                 "f2": f2,
-                "tp": m["matriz_confusion"]["tp"],
-                "fp": m["matriz_confusion"]["fp"],
-                "fn": m["matriz_confusion"]["fn"],
-                "tn": m["matriz_confusion"]["tn"],
+                "tp": mc["tp"],
+                "fp": mc["fp"],
+                "fn": mc["fn"],
+                "tn": mc["tn"],
+                "costo_total_gtq": costo_total,
+                "ahorro_vs_no_actuar_gtq": ahorro,
             }
         )
     return filas
@@ -360,10 +419,14 @@ def calibrar_y_ajustar_umbral(
     df_test: pd.DataFrame,
     nombre_modelo: str = "auto",
     metodo_calibracion: str = "auto",
-    criterio_umbral: str = "f2",
-    horizonte_dias: int = 90,
+    criterio_umbral: str = "costo",
+    horizonte_dias: int = 60,
     semilla: int = 42,
     n_bins: int = 10,
+    costo_campana: float = COSTO_CAMPANA_DEFECTO,
+    margen_60d: float = MARGEN_60D_DEFECTO,
+    tasa_rescate: float = TASA_RESCATE_DEFECTO,
+    k_segmentos: int | None = None,
 ) -> dict[str, Any]:
     """Calibra el modelo seleccionado y ajusta el umbral usando solo datos OOF temporales."""
     if nombre_modelo != "auto" and nombre_modelo not in MODELOS_CANDIDATOS:
@@ -381,7 +444,7 @@ def calibrar_y_ajustar_umbral(
     comparacion_oof: dict[str, dict[str, Any]] = {}
 
     for nombre in modelos_a_revisar:
-        df_oof_m = generar_predicciones_oof_temporal(df_train, nombre_modelo=nombre, semilla=semilla)
+        df_oof_m = generar_predicciones_oof_temporal(df_train, nombre_modelo=nombre, semilla=semilla, k_segmentos=k_segmentos)
         oofs[nombre] = df_oof_m
         m_oof = _metricas_completas(df_oof_m["y_real"], df_oof_m["prob_cruda"], umbral=0.5, n_bins=n_bins)
         comparacion_oof[nombre] = {
@@ -429,14 +492,18 @@ def calibrar_y_ajustar_umbral(
     p_oof_eval = probs_oof_cal[metodo_elegido]
 
     umbrales_oof = {
-        crit: seleccionar_umbral(y_oof, p_oof_eval, criterio=crit, n_bins=n_bins)
+        crit: seleccionar_umbral(
+            y_oof, p_oof_eval, criterio=crit, n_bins=n_bins,
+            costo_campana=costo_campana, margen_60d=margen_60d, tasa_rescate=tasa_rescate,
+        )
         for crit in CRITERIOS_UMBRAL
     }
     umbral_elegido = float(umbrales_oof[criterio_umbral]["umbral"])
 
-    x_train = df_train[list(VARIABLES)].to_numpy(dtype=np.float32)
+    x_train, x_test, seg = preparar_matrices_con_segmento(
+        df_train, df_test, semilla=semilla, k_segmentos=k_segmentos
+    )
     y_train = df_train["abandono"].to_numpy(dtype=int)
-    x_test = df_test[list(VARIABLES)].to_numpy(dtype=np.float32)
     y_test = df_test["abandono"].to_numpy(dtype=int)
 
     modelo_final = construir_modelos(semilla=semilla)[modelo_elegido]
@@ -477,7 +544,15 @@ def calibrar_y_ajustar_umbral(
         "calibrador": calibrador_final.parametros(),
         "criterio_umbral": criterio_umbral,
         "umbral_seleccionado": umbral_elegido,
-        "variables": list(VARIABLES),
+        "variables_base": list(VARIABLES),
+        "variables": list(VARIABLES_MODELO),
+        "segmentacion_kmeans": seg.parametros(),
+        "parametros_costo": {
+            "costo_campana_gtq": float(costo_campana),
+            "margen_60d_gtq": float(margen_60d),
+            "tasa_rescate": float(tasa_rescate),
+            "umbral_bayes_teorico": round(float(costo_campana / (tasa_rescate * margen_60d)), 4) if (tasa_rescate * margen_60d) > 0 else None,
+        },
         "semilla": int(semilla),
         "oof_resumen": {
             "n": int(len(df_oof)),
@@ -491,9 +566,9 @@ def calibrar_y_ajustar_umbral(
         "holdout": holdout,
         "holdout_activos": holdout_activos,
         "holdout_calibracion": holdout_calibracion,
-        "curva_umbrales_holdout": _evaluar_tabla_umbrales(y_test, p_test_cal, umbral_elegido),
+        "curva_umbrales_holdout": _evaluar_tabla_umbrales(y_test, p_test_cal, umbral_elegido, costo_campana=costo_campana, margen_60d=margen_60d, tasa_rescate=tasa_rescate),
         "curva_umbrales_activos": (
-            _evaluar_tabla_umbrales(y_test[mask_activos], p_test_cal[mask_activos], umbral_elegido)
+            _evaluar_tabla_umbrales(y_test[mask_activos], p_test_cal[mask_activos], umbral_elegido, costo_campana=costo_campana, margen_60d=margen_60d, tasa_rescate=tasa_rescate)
             if hay_activos
             else []
         ),
@@ -557,14 +632,14 @@ def formatear_resumen_calibracion(resultado: dict[str, Any]) -> str:
         lineas.extend([
             "",
             "--- Curva de umbrales (holdout activos) ---",
-            f"{'umbral':>6} {'prec':>7} {'rec':>7} {'f1':>7} {'f2':>7} {'tp':>4} {'fp':>4} {'fn':>4} {'tn':>4}",
+            f"{'umbral':>6} {'prec':>7} {'rec':>7} {'f1':>7} {'f2':>7} {'tp':>4} {'fp':>4} {'fn':>4} {'tn':>4} {'costo_Q':>10} {'ahorro_Q':>10}",
         ])
         for fila in resultado["curva_umbrales_activos"]:
             marca = "*" if abs(fila["umbral"] - resultado["umbral_seleccionado"]) < 1e-6 else " "
             lineas.append(
                 f"{fila['umbral']:>5.2f}{marca} {_fmt(fila['precision']):>7} {_fmt(fila['recall']):>7} "
                 f"{_fmt(fila['f1']):>7} {_fmt(fila['f2']):>7} {fila['tp']:>4} {fila['fp']:>4} "
-                f"{fila['fn']:>4} {fila['tn']:>4}"
+                f"{fila['fn']:>4} {fila['tn']:>4} {fila.get('costo_total_gtq', 0):>10.2f} {fila.get('ahorro_vs_no_actuar_gtq', 0):>10.2f}"
             )
 
     return "\n".join(lineas)
