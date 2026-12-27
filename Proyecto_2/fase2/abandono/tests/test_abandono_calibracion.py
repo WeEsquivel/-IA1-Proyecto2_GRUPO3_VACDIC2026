@@ -152,6 +152,6 @@ def test_calibrar_y_ajustar_umbral_completo_y_reproducible():
     assert r1["metodo_calibracion_elegido"] in METODOS_CALIBRACION
     assert r1["modo_evaluacion_calibracion"] == "leave_one_cutoff_out"
     assert set(r1["calibracion_oof"].keys()) == set(METODOS_CALIBRACION)
-    assert set(r1["umbrales_oof"].keys()) == {"f1", "f2", "youden"}
+    assert set(r1["umbrales_oof"].keys()) == {"f1", "f2", "youden", "costo"}
     assert "calibrado_umbral_optimo" in r1["holdout"]
     assert "calibrado_umbral_optimo" in r1["holdout_activos"]
