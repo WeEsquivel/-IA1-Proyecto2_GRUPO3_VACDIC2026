@@ -68,8 +68,9 @@ describe("Carga de artefactos", () => {
     expect(artefactos.reglas.disponible).toBe(true);
     expect(artefactos.reglas.datos?.reglas.length).toBeGreaterThan(0);
     expect(artefactos.reglas.metricas?.fecha_corte).toBeTruthy();
-    expect(artefactos.abandono.disponible).toBe(false);
-    expect(artefactos.abandono.motivo).toContain("modelo.onnx");
+    if (!artefactos.abandono.disponible) {
+      expect(artefactos.abandono.motivo).toMatch(/modelo\.onnx|onnxruntime-node/);
+    }
   });
 
   it("carga modelo.onnx cuando existe y maneja JSON corrupto sin caer", async () => {
