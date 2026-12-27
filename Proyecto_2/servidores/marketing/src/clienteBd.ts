@@ -85,10 +85,12 @@ export function construirConsultaClientes(limit: number, offset: number, fechaCo
     throw new ErrorClienteBd("ARGUMENTO_INVALIDO", "offset debe ser un entero mayor o igual a 0.");
   }
   const corte = validarFechaCorte(fechaCorte);
-  const exprFechaRef = corte ? `CAST('${corte}' AS date)` : "MAX(fecha)::date";
+  const cteRef = corte
+    ? `WITH ref AS (SELECT CAST('${corte}' AS date) AS fecha_ref),`
+    : "WITH ref AS (SELECT MAX(fecha)::date AS fecha_ref FROM farmacia.venta),";
 
   return [
-    `WITH ref AS (SELECT ${exprFechaRef} AS fecha_ref FROM farmacia.venta),`,
+    cteRef,
     "ventas_cli AS (",
     "SELECT v.cliente_id,",
     "COUNT(DISTINCT v.venta_id)::integer AS frecuencia,",
@@ -149,23 +151,6 @@ export function construirConsultaClientes(limit: number, offset: number, fechaCo
     "JOIN ventas_cli vc ON vc.cliente_id = c.cliente_id",
     "LEFT JOIN tend_cli tc ON tc.cliente_id = c.cliente_id",
     "LEFT JOIN suc_cli sc ON sc.cliente_id = c.cliente_id",
-    "LEFT JOIN detalle_cli dc ON dc.cliente_id = c.cliente_id",
-    "CROSS JOIN ref",
-    "WHERE v.cliente_id IS NOT NULL AND v.fecha::date <= ref.fecha_ref",
-    "GROUP BY v.cliente_id",
-    ")",
-    "SELECT c.cliente_id, c.nombre, c.municipio, c.afiliado_lealtad,",
-    "GREATEST(0, (ref.fecha_ref - vc.ultima_compra))::integer AS recencia_dias,",
-    "vc.frecuencia,",
-    "ROUND(vc.monto_total::numeric, 2)::double precision AS monto_total,",
-    "ROUND(vc.ticket_promedio::numeric, 2)::double precision AS ticket_promedio,",
-    "COALESCE(dc.unidades_totales, 0)::integer AS unidades_totales,",
-    "COALESCE(dc.categorias_distintas, 0)::integer AS categorias_distintas,",
-    "ROUND(COALESCE(dc.pct_receta, 0)::numeric, 4)::double precision AS pct_receta,",
-    "GREATEST(0, (ref.fecha_ref - c.fecha_registro))::integer AS antiguedad_dias,",
-    "vc.ultima_compra, ref.fecha_ref",
-    "FROM farmacia.cliente c",
-    "JOIN ventas_cli vc ON vc.cliente_id = c.cliente_id",
     "LEFT JOIN detalle_cli dc ON dc.cliente_id = c.cliente_id",
     "CROSS JOIN ref",
     `ORDER BY c.cliente_id LIMIT ${limit} OFFSET ${offset}`,
