@@ -1,0 +1,57 @@
+# docker compose --env-file ../../../.env up -d --build
+# Con Google Calendar real: agrega el archivo de credenciales (ver README):
+# docker compose --env-file ../../../.env -f docker-compose.yml -f docker-compose.google.yml up -d --build
+services:
+  citas-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${CITAS_DB_NOMBRE:-citas}
+      POSTGRES_PASSWORD: ${CITAS_POSTGRES_PASSWORD:?Falta CITAS_POSTGRES_PASSWORD en el .env}
+      ROBOTIN_CITAS_PASSWORD: ${ROBOTIN_CITAS_PASSWORD:?Falta ROBOTIN_CITAS_PASSWORD en el .env}
+      GOOGLE_CALENDARIO_SUCURSAL_1: ${GOOGLE_CALENDARIO_SUCURSAL_1:-}
+      GOOGLE_CALENDARIO_SUCURSAL_2: ${GOOGLE_CALENDARIO_SUCURSAL_2:-}
+      GOOGLE_CALENDARIO_SUCURSAL_3: ${GOOGLE_CALENDARIO_SUCURSAL_3:-}
+      GOOGLE_CALENDARIO_SUCURSAL_4: ${GOOGLE_CALENDARIO_SUCURSAL_4:-}
+    ports:
+      # Solo esta computadora: el único que habla con la base es el servidor de Citas.
+      - "127.0.0.1:${CITAS_DB_PUERTO:-5433}:5432"
+    volumes:
+      - citas_datos:/var/lib/postgresql/data
+      - ../../bases/citas/01_esquema.sql:/docker-entrypoint-initdb.d/01_esquema.sql:ro
+      - ../../bases/citas/02_datos_ejemplo.sql:/docker-entrypoint-initdb.d/02_datos_ejemplo.sql:ro
+      - ../../bases/citas/citas.sql:/scripts/citas.sql:ro
+      - ../../bases/citas/calendarios.sql:/scripts/calendarios.sql:ro
+      - ./03_citas.sh:/docker-entrypoint-initdb.d/03_citas.sh:ro
+      - ./04_calendarios.sh:/docker-entrypoint-initdb.d/04_calendarios.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ${CITAS_DB_NOMBRE:-citas}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  citas:
+    build: ../../servidores/citas
+    restart: on-failure
+    depends_on:
+      citas-db:
+        condition: service_healthy
+    environment:
+      PUERTO: "8005"
+      JWT_SECRETO: ${JWT_SECRETO:?Falta JWT_SECRETO en el .env}
+      CITAS_DB_HOST: citas-db
+      CITAS_DB_PUERTO: "5432"
+      CITAS_DB_NOMBRE: ${CITAS_DB_NOMBRE:-citas}
+      ROBOTIN_CITAS_PASSWORD: ${ROBOTIN_CITAS_PASSWORD:?Falta ROBOTIN_CITAS_PASSWORD en el .env}
+      ORIGENES_PERMITIDOS: ${ORIGENES_PERMITIDOS:-}
+      GOOGLE_CREDENCIALES_RUTA: /run/secrets/google-calendar.json
+    ports:
+      - "8005:8005"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8005), 3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  citas_datos:

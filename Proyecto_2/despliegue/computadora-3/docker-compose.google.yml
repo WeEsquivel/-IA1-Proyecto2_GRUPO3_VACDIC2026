@@ -1,0 +1,6 @@
+# Se suma al compose principal para entregarle al servidor el JSON de la cuenta de servicio.
+# El archivo vive FUERA del repositorio; GOOGLE_CREDENCIALES_RUTA del .env es su ruta en esta computadora.
+services:
+  citas:
+    volumes:
+      - ${GOOGLE_CREDENCIALES_RUTA:?Falta GOOGLE_CREDENCIALES_RUTA en el .env}:/run/secrets/google-calendar.json:ro
