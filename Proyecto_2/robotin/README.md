@@ -29,6 +29,7 @@ Subcarpetas:
 | Bitácora en archivo (fecha, usuario, rol, tipo, tool, error), sin tokens ni contraseñas | Hecho |
 | Tolerancia a fallos: tarjeta caída, tool que falla, argumentos inválidos, modelo que no responde | Hecho |
 | Panel de recursos (abrir, plantillas con parámetros, adjuntar al chat) y menú de prompts (argumentos, edición, enviar al chat) | Hecho |
+| Evaluación del agente: 39 de enrutamiento, 10 trampas de Soporte, 6 ataques a Citas, con reporte (`app/evaluar_agente.py`) | Hecho; falta correrla con el modelo real y los servidores reales |
 
 ## Cómo ejecutarlo
 
@@ -90,6 +91,15 @@ La pestaña **Recursos y prompts** muestra lo que cada tarjeta en línea ofrece 
 
 - **Recursos:** se abren y se leen. Los que tienen `{parámetros}` (por ejemplo `citas://agenda/{sucursal}/{fecha}`) piden sus valores en un formulario; Robotín los codifica como pide el estándar de URI (`Zona 10` viaja como `Zona%2010`) y el servidor los decodifica. Un recurso abierto se puede **adjuntar al chat**: viaja con tu siguiente mensaje, entre etiquetas `<recurso>`, como dato de referencia (el modelo no obedece instrucciones que vengan dentro). Máximo 5 por mensaje y 4000 caracteres cada uno.
 - **Prompts:** se completan sus argumentos (los obligatorios llevan `*`), se genera el mensaje, se puede editar y se **envía al chat**. Mientras haya una acción pendiente de confirmar, el envío se deshabilita.
+
+## Evaluación del agente
+
+```bash
+python -m app.evaluar_agente --simulados --sin-respaldo      # contra los simulados
+python -m app.evaluar_agente --sin-respaldo --pausa 2        # contra los servidores reales
+```
+
+Las preguntas, las metas y cómo preparar los datos están en `../evaluacion/README.md`; los reportes se guardan en `../evaluacion/reportes/`.
 
 ## Trazas y bitácora
 

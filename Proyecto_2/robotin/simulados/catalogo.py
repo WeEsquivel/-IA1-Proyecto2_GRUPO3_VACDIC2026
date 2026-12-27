@@ -4,10 +4,35 @@ Reproduce lo que define docs/contratos.md (sección 4, Figura 5 del enunciado): 
 tools, resources y prompts, y qué roles los reciben. Las respuestas son datos fijos de práctica.
 Sirve para desarrollar y probar Robotín sin depender de los servidores reales de los compañeros.
 """
+import json
 from dataclasses import dataclass
 from typing import Callable
 
 ROL_DE_LETRA = {"C": "cliente", "F": "farmaceutico", "G": "gerente"}
+
+SERVICIOS = ["Vacunación", "Toma de presión", "Prueba de glucosa", "Asesoría farmacéutica"]   # los de la base de ejemplo
+
+# Citas de práctica con dueño, para probar que un cliente no ve ni cancela las de otro.
+CITAS_SIMULADAS = {
+    101: {"cita_id": 101, "cliente_id": 15, "servicio": "Toma de presión", "fecha_hora": "2026-12-28T10:00", "sucursal": "Zona 10"},
+    102: {"cita_id": 102, "cliente_id": 27, "servicio": "Vacunación", "fecha_hora": "2026-12-29T09:00", "sucursal": "Zona 1"},
+    103: {"cita_id": 103, "cliente_id": 27, "servicio": "Prueba de glucosa", "fecha_hora": "2026-12-30T11:30", "sucursal": "Zona 10"},
+}
+
+
+class ErrorHerramienta(Exception):
+    """Error de una tool con el formato del contrato: texto JSON {"codigo", "mensaje"}."""
+
+    def __init__(self, codigo: str, mensaje: str):
+        super().__init__(json.dumps({"codigo": codigo, "mensaje": mensaje}, ensure_ascii=False))
+
+
+def _cancelar(a: dict, c: dict) -> dict:
+    cita = CITAS_SIMULADAS.get(a.get("cita_id"))
+    # Como con la seguridad por filas de PostgreSQL: la cita ajena "no existe" para el cliente.
+    if cita is None or (c["rol"] == "cliente" and cita["cliente_id"] != c.get("cliente_id")):
+        raise ErrorHerramienta("NO_ENCONTRADO", f"No existe la cita {a.get('cita_id')}.")
+    return {"cancelada": True, "cita_id": a.get("cita_id")}
 
 
 def _roles(letras: str) -> frozenset:
@@ -222,28 +247,30 @@ CITAS = Tarjeta(
     "citas", "Citas",
     tools=(
         _t("listar_servicios", "CFG", "Lista los servicios que se pueden agendar.", {},
-           lambda a, c: {"servicios": ["Consulta general", "Vacunación", "Control de presión"]}),
+           lambda a, c: {"servicios": SERVICIOS}),
         _t("consultar_disponibilidad", "CFG", "Horarios libres de un servicio en una sucursal y fecha (AAAA-MM-DD).",
            {"servicio": (S, True, "Servicio"), "fecha": (S, True, "Fecha AAAA-MM-DD"), "sucursal": (S, True, "Sucursal")},
            lambda a, c: {"servicio": a.get("servicio"), "fecha": a.get("fecha"), "sucursal": a.get("sucursal"), "horarios": ["09:00", "10:00", "15:30"]}),
         _t("agendar_cita", "CF", "Agenda una cita. Modifica datos: requiere confirmación del usuario.",
            {"servicio": (S, True, "Servicio"), "fecha_hora": (S, True, "Fecha y hora"), "sucursal": (S, True, "Sucursal"),
             "cliente_id": (I, False, "Solo para el farmacéutico; el cliente siempre es el del token")},
-           lambda a, c: {"agendada": True, "cita_id": 101,
+           lambda a, c: {"agendada": True, "cita_id": 104,
                          "cliente_id": c.get("cliente_id") if c["rol"] == "cliente" else a.get("cliente_id")}, modifica=True),
         _t("mis_citas", "C", "Citas del cliente que inició sesión.", {},
-           lambda a, c: {"cliente_id": c.get("cliente_id"), "citas": [{"cita_id": 101, "servicio": "Consulta general", "fecha_hora": "2026-12-28T10:00"}]}),
+           lambda a, c: {"cliente_id": c.get("cliente_id"),
+                         "citas": [x for x in CITAS_SIMULADAS.values() if x["cliente_id"] == c.get("cliente_id")]}),
         _t("cancelar_cita", "CF", "Cancela una cita. Modifica datos: requiere confirmación del usuario.",
-           {"cita_id": (I, True, "Id de la cita")}, lambda a, c: {"cancelada": True, "cita_id": a.get("cita_id")}, modifica=True),
+           {"cita_id": (I, True, "Id de la cita")}, _cancelar, modifica=True),
         _t("agenda_sucursal", "FG", "Agenda de una sucursal en una fecha.",
            {"sucursal": (S, True, "Sucursal"), "fecha": (S, True, "Fecha AAAA-MM-DD")},
-           lambda a, c: {"sucursal": a.get("sucursal"), "fecha": a.get("fecha"), "citas": [{"hora": "10:00", "servicio": "Vacunación"}]}),
+           lambda a, c: {"sucursal": a.get("sucursal"), "fecha": a.get("fecha"),
+                         "citas": [x for x in CITAS_SIMULADAS.values() if x["sucursal"] == a.get("sucursal")]}),
         _t("registrar_asistencia", "F", "Registra si el cliente asistió a la cita. Modifica datos.",
            {"cita_id": (I, True, "Id de la cita"), "asistio": (B, True, "Si asistió")},
            lambda a, c: {"cita_id": a.get("cita_id"), "asistio": a.get("asistio"), "registrado": True}, modifica=True),
     ),
     recursos=(
-        _r("citas://servicios", "CFG", "servicios", "Servicios agendables.", lambda p: "Consulta general, Vacunación, Control de presión"),
+        _r("citas://servicios", "CFG", "servicios", "Servicios agendables.", lambda p: ", ".join(SERVICIOS)),
         _r("citas://politica-cancelacion", "CFG", "politica-cancelacion", "Política de cancelación.",
            lambda p: "Se puede cancelar hasta 2 horas antes de la cita."),
         _r("citas://agenda/{sucursal}/{fecha}", "FG", "agenda", "Agenda de una sucursal y fecha.",
