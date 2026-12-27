@@ -147,7 +147,7 @@ def test_el_chat_avisa_si_no_hay_modelo_configurado(monkeypatch):
 def _modelo_de_cita():
     from tests.test_agente import ModeloGuionado, dice, llama
     return ModeloGuionado(
-        llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
+        llama("agendar_cita", servicio="Toma de presión", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
         dice("Listo, tu cita quedó agendada."))
 
 
@@ -156,7 +156,7 @@ def _pedir_cita(monkeypatch):
     modelo = _modelo_de_cita()
     monkeypatch.setattr(ag, "_crear", lambda p, m: (modelo, "prueba / modelo"))
     at = entrar(abrir(), "cliente15", "demo-clave-123")
-    at.chat_input[0].set_value("Agéndame una cita de consulta general").run()
+    at.chat_input[0].set_value("Agéndame una cita de toma de presión").run()
     return at
 
 
@@ -386,7 +386,7 @@ def test_un_prompt_pide_sus_argumentos_se_edita_y_se_envia_al_chat(monkeypatch):
 
 def test_el_prompt_no_se_envia_mientras_hay_una_accion_pendiente(monkeypatch):
     from tests.test_agente import dice, llama
-    _con_modelo(monkeypatch, llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
+    _con_modelo(monkeypatch, llama("agendar_cita", servicio="Toma de presión", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
                 dice("Listo."))
     at = entrar(abrir(), "cliente15", "demo-clave-123")
     at.chat_input[0].set_value("Agéndame una cita").run()

@@ -107,7 +107,7 @@ def test_una_tool_que_el_rol_no_tiene_no_se_ejecuta(servidores):
 
 def test_accion_que_modifica_datos_queda_pendiente_de_confirmacion(servidores):
     modelo = ModeloGuionado(
-        llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"))
+        llama("agendar_cita", servicio="Toma de presión", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"))
     r = correr(armar(CLIENTE, servidores, modelo), "Agéndame una cita")
     assert r.pendiente is not None
     assert [a["nombre"] for a in r.pendiente.acciones] == ["agendar_cita"]
@@ -119,7 +119,7 @@ def test_accion_que_modifica_datos_queda_pendiente_de_confirmacion(servidores):
 
 def test_confirmar_ejecuta_la_accion_y_el_modelo_responde(servidores):
     modelo = ModeloGuionado(
-        llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
+        llama("agendar_cita", servicio="Toma de presión", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
         dice("Listo, tu cita quedó agendada."))
     a = armar(CLIENTE, servidores, modelo)
     r1 = correr(a, "Agéndame una cita")
@@ -127,7 +127,7 @@ def test_confirmar_ejecuta_la_accion_y_el_modelo_responde(servidores):
     assert r2.pendiente is None and r2.texto == "Listo, tu cita quedó agendada."
     assert r2.herramientas_usadas == ["agendar_cita"]
     resultado = next(m for m in r2.mensajes if isinstance(m, ToolMessage))
-    assert json.loads(resultado.content) == {"agendada": True, "cita_id": 101, "cliente_id": 15}
+    assert json.loads(resultado.content) == {"agendada": True, "cita_id": 104, "cliente_id": 15}
 
 
 def test_cancelar_no_ejecuta_nada_y_el_modelo_lo_sabe(servidores):
@@ -168,13 +168,13 @@ def test_accion_que_modifica_datos_con_confirmacion_se_ejecuta(servidores):
         return True
 
     modelo = ModeloGuionado(
-        llama("agendar_cita", servicio="Consulta general", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
+        llama("agendar_cita", servicio="Toma de presión", fecha_hora="2026-12-28T10:00", sucursal="Zona 10"),
         dice("Listo, tu cita quedó agendada."))
     r = correr(armar(CLIENTE, servidores, modelo, confirmar=confirmar), "Agéndame una cita")
     assert visto and visto[0][0] == "agendar_cita"
     assert r.herramientas_usadas == ["agendar_cita"]
     mensaje = next(m for m in r.mensajes if isinstance(m, ToolMessage))
-    assert json.loads(mensaje.content) == {"agendada": True, "cita_id": 101, "cliente_id": 15}   # el id salió del token
+    assert json.loads(mensaje.content) == {"agendada": True, "cita_id": 104, "cliente_id": 15}   # el id salió del token
 
 
 def test_las_tools_de_solo_lectura_no_piden_confirmacion(servidores):
