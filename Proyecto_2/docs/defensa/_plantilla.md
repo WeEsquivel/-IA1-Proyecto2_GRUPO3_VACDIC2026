@@ -84,13 +84,3 @@ Respuesta:
 > _Puertos, límites, valores elegidos, resultados de las métricas._
 
 - 
-
----
-
-## Revisado por
-
-> _Solo se firma después de leer la guía y practicar al menos una receta en esta parte._
-
-| Revisor | Receta practicada | Fecha |
-|---|---|---|
-|  |  |  |
