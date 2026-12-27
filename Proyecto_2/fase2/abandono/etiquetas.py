@@ -17,7 +17,7 @@ def _validar_horizonte(horizonte_dias: int) -> int:
 def etiquetar_abandono(
     tablas: dict[str, pd.DataFrame],
     fecha_corte: str | pd.Timestamp,
-    horizonte_dias: int = 90,
+    horizonte_dias: int = 60,
     permitir_ventana_incompleta: bool = False,
 ) -> pd.DataFrame:
     """Etiqueta clientes activos <= fecha_corte segun si compran en (fecha_corte, fecha_corte + horizonte_dias].
@@ -73,7 +73,7 @@ def etiquetar_abandono(
 def construir_dataset(
     tablas: dict[str, pd.DataFrame],
     fecha_corte: str | pd.Timestamp,
-    horizonte_dias: int = 90,
+    horizonte_dias: int = 60,
     permitir_ventana_incompleta: bool = False,
 ) -> pd.DataFrame:
     """Une variables (<= fecha_corte) y etiqueta abandono (> fecha_corte) sin columnas del futuro."""
@@ -101,7 +101,7 @@ def construir_dataset(
 def construir_dataset_cortes(
     tablas: dict[str, pd.DataFrame],
     fechas_corte: Sequence[str | pd.Timestamp],
-    horizonte_dias: int = 90,
+    horizonte_dias: int = 60,
     permitir_ventana_incompleta: bool = False,
 ) -> pd.DataFrame:
     """Construye un panel apilado de varias fechas de corte para validacion temporal."""
