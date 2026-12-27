@@ -19,17 +19,10 @@ from mcp.server.fastmcp.server import ReadResourceContents
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
-from simulados.catalogo import Tarjeta
+from simulados.catalogo import ErrorHerramienta, Tarjeta  # noqa: F401  (ErrorHerramienta se reexporta)
 
 ROLES_VALIDOS = ("cliente", "farmaceutico", "gerente")
 ORIGENES_PERMITIDOS = ("localhost", "127.0.0.1", "[::1]")
-
-
-class ErrorHerramienta(Exception):
-    """Error de una tool con el formato del contrato: texto JSON {"codigo", "mensaje"}."""
-
-    def __init__(self, codigo: str, mensaje: str):
-        super().__init__(json.dumps({"codigo": codigo, "mensaje": mensaje}, ensure_ascii=False))
 
 
 class TokenInvalido(Exception):
