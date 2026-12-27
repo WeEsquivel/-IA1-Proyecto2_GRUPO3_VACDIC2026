@@ -16,3 +16,9 @@ Reporte de BI (limpia las tablas y luego analiza; `LIMPIAR`, `FECHA_CORTE` y `MO
     jupyter nbconvert --to notebook --execute --inplace fase2/reportes/reporte_bi.ipynb
 
 En PowerShell: `$env:FARMACIA_DB_URL = "..."`.
+
+Corrida completa de la Fase 2 con un solo comando (pronóstico, abandono, reglas y reporte de BI; cambian solo la conexión y las fechas de corte):
+
+    python -m corrida   # desde fase2/
+
+Parámetros, salidas y ejemplos en [corrida/README.md](corrida/README.md).
