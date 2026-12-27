@@ -29,6 +29,7 @@ Subcarpetas:
 | Bitácora en archivo (fecha, usuario, rol, tipo, tool, error), sin tokens ni contraseñas | Hecho |
 | Tolerancia a fallos: tarjeta caída, tool que falla, argumentos inválidos, modelo que no responde | Hecho |
 | Panel de recursos (abrir, plantillas con parámetros, adjuntar al chat) y menú de prompts (argumentos, edición, enviar al chat) | Hecho |
+| Imagen de Docker y docker-compose de la computadora 4 (con servidores simulados opcionales) | Hecho; ver `../despliegue/computadora-4/README.md` |
 | Evaluación del agente: 39 de enrutamiento, 10 trampas de Soporte, 6 ataques a Citas, con reporte (`app/evaluar_agente.py`) | Hecho; falta correrla con el modelo real y los servidores reales |
 
 ## Cómo ejecutarlo
