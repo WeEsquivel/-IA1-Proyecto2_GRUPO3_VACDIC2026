@@ -1,4 +1,4 @@
-"""Dataset, entrenamiento y calibracion de clasificadores de abandono sin fuga temporal."""
+"""Dataset, entrenamiento, calibracion y exportacion ONNX de abandono sin fuga temporal."""
 
 from .calibracion import (
     CRITERIOS_UMBRAL,
@@ -28,15 +28,27 @@ from .etiquetas import (
     explorar_cortes,
     resumen_dataset,
 )
+from .exportacion import (
+    OPSET_DEFECTO,
+    OPSET_ML_DEFECTO,
+    calcular_importancia_variables,
+    convertir_a_onnx,
+    exportar_modelo_onnx,
+    extraer_probabilidades_onnx,
+    verificar_paridad_onnx,
+)
 from .variables import VARIABLES, calcular_variables
 
 __all__ = [
     "CRITERIOS_UMBRAL",
     "METODOS_CALIBRACION",
     "MODELOS_CANDIDATOS",
+    "OPSET_DEFECTO",
+    "OPSET_ML_DEFECTO",
     "VARIABLES",
     "CalibradorProbabilidad",
     "calcular_ece",
+    "calcular_importancia_variables",
     "calcular_metricas",
     "calcular_metricas_calibracion",
     "calcular_variables",
@@ -46,9 +58,12 @@ __all__ = [
     "construir_dataset",
     "construir_dataset_cortes",
     "construir_modelos",
+    "convertir_a_onnx",
     "etiquetar_abandono",
     "evaluar_clasificadores",
     "explorar_cortes",
+    "exportar_modelo_onnx",
+    "extraer_probabilidades_onnx",
     "formatear_resumen_calibracion",
     "formatear_tabla_comparativa",
     "generar_cortes_entrenamiento",
@@ -57,4 +72,5 @@ __all__ = [
     "particion_temporal",
     "resumen_dataset",
     "seleccionar_umbral",
+    "verificar_paridad_onnx",
 ]
