@@ -136,7 +136,7 @@ class CalibradorProbabilidad:
 
         if self.metodo == "sigmoid":
             z = _logit(p).reshape(-1, 1)
-            clf = LogisticRegression(C=1.0, solver="lbfgs")
+            clf = LogisticRegression(solver="lbfgs")
             clf.fit(z, y)
             if float(clf.coef_[0, 0]) <= 0.0:
                 self._fallback_identidad = True
