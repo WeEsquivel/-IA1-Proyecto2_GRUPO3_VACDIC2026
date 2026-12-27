@@ -2,7 +2,6 @@
 
 * **Usuario de GitHub:** WeEsquivel
 * **Componentes míos:** Servidor MCP de Citas (`citas`, Python) con su base de datos (`bases/citas`), módulo de limpieza de datos (`fase2/limpieza`, Python), corrida parametrizada de la Fase 2 (`fase2/corrida`, Python) y despliegue Docker de la Computadora 3 (`despliegue/computadora-3`).
-* **Última actualización:** 2026-12-27
 
 ---
 
@@ -419,9 +418,3 @@ docker compose --env-file ..\..\..\.env down -v     # borra la base
 * **Corrida:** meta de mejora del pronóstico `15 %` sobre la mejor línea base; códigos de salida `0` (todo bien), `1` (un paso falló), `2` (parámetro inválido); umbral por defecto automático con criterio `f1`.
 
 ---
-
-## Revisado por
-
-* **Revisó:** _(pendiente)_
-* **Receta practicada en una parte que no programó:** _(pendiente)_
-* **Fecha:** _(pendiente)_
