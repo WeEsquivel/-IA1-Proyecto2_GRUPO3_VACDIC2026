@@ -69,8 +69,9 @@ def test_el_secreto_es_obligatorio_y_ninguna_clave_va_escrita(compose):
 
 
 def test_la_ruta_del_compose_a_la_imagen_existe(compose):
-    for servicio in compose["services"].values():
-        assert (COMPOSE.parent / servicio["build"]).resolve() == RAIZ
+    # Solo "robotin" construye la imagen; "simulados" la reutiliza.
+    assert (COMPOSE.parent / compose["services"]["robotin"]["build"]).resolve() == RAIZ
+    assert "build" not in compose["services"]["simulados"]
 
 
 def test_el_contenedor_resuelve_los_nombres_de_servers_yaml(compose):
