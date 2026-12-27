@@ -32,7 +32,7 @@ def ejecutar(parametros, clave: str) -> dict:
         except Exception as error:  # el resumen debe quedar escrito aunque un paso falle
             traceback.print_exc()
             resultado["pasos"][nombre] = {"estado": "error", "segundos": round(time.perf_counter() - t0, 1),
-                                          "error": f"{type(error).__name__}: {error}"}
+                                          "error": f"{type(error).__name__}: {error}"[-1500:]}
             resultado["estado"] = "con errores"
             break
     resultado["fin"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()

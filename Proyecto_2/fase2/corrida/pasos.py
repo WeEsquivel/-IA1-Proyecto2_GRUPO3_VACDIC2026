@@ -154,6 +154,10 @@ def paso_reporte(parametros, modelo_regresion: str | None = None) -> dict:
     destino = carpeta / NOTEBOOK_REPORTE
     modelo = modelo_regresion or (parametros.regresion if parametros.regresion != "auto" else "")
     # La conexión no se pasa como parámetro (quedaría escrita en el notebook): el kernel hereda el entorno.
+    # Algunas versiones de papermill no leen la línea MODELO de la celda de parámetros (lleva un comentario
+    # con "or None"); el notebook también toma estos valores del entorno, así que van por las dos vías.
+    os.environ["MODELO"] = modelo
+    os.environ["FECHA_CORTE"] = parametros.fecha_corte or ""
     papermill.execute_notebook(
         str(origen), str(destino), cwd=str(origen.parent), kernel_name="python3", progress_bar=False, log_output=False,
         parameters={"LIMPIAR": parametros.limpiar, "FECHA_CORTE": parametros.fecha_corte or "", "MODELO": modelo})

@@ -153,3 +153,17 @@ def test_corrida_completa_contra_la_base(tmp_path):
     todo = "".join(f.read_text(encoding="utf-8", errors="ignore") for f in tmp_path.rglob("*")
                    if f.is_file() and f.suffix in {".json", ".html", ".ipynb", ".csv"})
     assert clave not in todo
+
+
+def test_el_reporte_recibe_modelo_y_fecha_tambien_por_el_entorno(tmp_path, monkeypatch):
+    import sys
+    import types
+    recibido = {}
+    falso = types.SimpleNamespace(execute_notebook=lambda *a, **k: recibido.update(k["parameters"], **{
+        "env_MODELO": os.environ["MODELO"], "env_FECHA_CORTE": os.environ["FECHA_CORTE"]}))
+    monkeypatch.setitem(sys.modules, "papermill", falso)
+    monkeypatch.setattr("nbformat.read", lambda *a, **k: __import__("nbformat").v4.new_notebook())
+    p, _ = parametros(tmp_path, "--fecha-corte", "2026-05-31")
+    pasos.paso_reporte(p, "ridge")
+    assert recibido["MODELO"] == recibido["env_MODELO"] == "ridge"
+    assert recibido["FECHA_CORTE"] == recibido["env_FECHA_CORTE"] == "2026-05-31"
