@@ -38,3 +38,14 @@ Variables con mayor peso en el arbol (`importancia_variables`):
 
 - Verificar en `servidores/marketing` (Issue 64) que los IDs de producto `5`, `6`, `7`, `8`, `9`, `17` y `18` se resuelvan con catalogo vigente y que el rol `cliente` no reciba precios de costo ni reglas restringidas.
 - Medir en la siguiente corrida de corte temporal si la cohorte intervenida reduce `tasa_positivos` en `recencia_dias <= 90` sin degradar `precision` (`0.5294` de referencia).
+
+---
+
+## Cierre modelos regenerados y paridad ONNX (horizonte 60d, 13 variables)
+
+- **Clasificador seleccionado:** `gradient_boosting` (sin calibración externa; criterio de umbral `costo`, `umbral = 0.28`).
+- **Variables (13):** `recencia_dias`, `frecuencia`, `monto_total`, `ticket_promedio`, `unidades_totales`, `categorias_distintas`, `pct_receta`, `antiguedad_dias`, `afiliado_lealtad`, `tendencia_compras_90d`, `pct_uso_promocion`, `sucursal_habitual_id`, `segmento_kmeans` (`K = 3`, silueta `0.3186`).
+- **Holdout completo (`n = 120`, corte `2026-10-01`):** `F1 = 0.9250`, `ROC-AUC = 0.9538`, `PR-AUC = 0.9526`, `Brier = 0.0504`, `ECE = 0.0370` (`TP = 37, FP = 1, FN = 5, TN = 77`).
+- **Holdout activos (`n = 83`, `6` positivos):** `TP = 1, FP = 0, FN = 5, TN = 77`, `Brier = 0.0574`, `ECE = 0.0256`, ahorro `Q55.00` (cliente ejemplo `#90`, `58` días sin compra en `Zona 1`).
+- **Artefacto ONNX:** `modelo.onnx` (`26,497` bytes, `sha256: 6b696ba0f5a217c9d93af23a32e95113d0be25068c6e747dff44254eea5b958c`, `zipmap = false`, paridad `max_abs_diff = 8e-08`, `0` diferencias en `120` filas).
+- **Integración MCP Marketing:** `clienteBd.ts` y `abandono.ts` alineados a las 13 variables + asignación K-means desde `metrics.json`; `onnxruntime-node` instalado; `npm run build` y `vitest run` en verde (`58/58`).
