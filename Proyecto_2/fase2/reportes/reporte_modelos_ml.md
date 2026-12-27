@@ -6,13 +6,15 @@ Resume los dos modelos que se entrenan en la Fase 2 con los datos de práctica. 
 
 ### Etiqueta
 
-Para una fecha de corte, entran los clientes con al menos una compra hasta ese día. Un cliente es abandono si no compra en los 90 días siguientes. El horizonte y los cortes son parámetros (`--horizonte-dias`, `--paso-dias`, `--corte-test`).
+Para una fecha de corte, entran los clientes con al menos una compra hasta ese día. Un cliente es abandono si no compra en los 60 días siguientes. El horizonte y los cortes son parámetros (`--horizonte-dias`, `--paso-dias`, `--corte-test`).
 
 ### Variables
 
-Se calculan solo con ventas hasta la fecha de corte, y hay pruebas automáticas que lo revisan.
+Se calculan solo con ventas hasta la fecha de corte, y hay pruebas automáticas que lo revisan. Son 13.
 
-`recencia_dias`, `frecuencia`, `monto_total`, `ticket_promedio`, `unidades_totales`, `categorias_distintas`, `pct_receta`, `antiguedad_dias` y `afiliado_lealtad`.
+`recencia_dias`, `frecuencia`, `monto_total`, `ticket_promedio`, `unidades_totales`, `categorias_distintas`, `pct_receta`, `antiguedad_dias`, `afiliado_lealtad`, `tendencia_compras_90d`, `pct_uso_promocion`, `sucursal_habitual_id` y `segmento_kmeans`.
+
+El segmento sale de un K-means con 3 grupos y silueta de 0.319.
 
 ### Validación temporal
 
@@ -20,8 +22,8 @@ Se entrena con cortes antiguos y se prueba con el más reciente. No hay partici�
 
 | Conjunto | Cortes | Filas | Abandonos | Tasa |
 |---|---|---:|---:|---:|
-| Entrenamiento | 10 cortes, del 2025-09-06 al 2026-06-03 | 1108 | 125 | 11.3 % |
-| Prueba | 2026-09-01, ventana hasta el 2026-11-30 | 120 | 39 | 32.5 % |
+| Entrenamiento | 12 cortes, del 2025-09-06 al 2026-08-02 | 1348 | 224 | 16.6 % |
+| Prueba | 2026-10-01, ventana hasta el 2026-11-30 | 120 | 42 | 35.0 % |
 
 ### Comparación de modelos
 
@@ -29,45 +31,47 @@ Resultados en el conjunto de prueba con umbral 0.5. La clase positiva es abandon
 
 | Modelo | Precision | Recall | F1 | ROC-AUC | PR-AUC | TN | FP | FN | TP |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Siempre la clase mayoritaria | 0.000 | 0.000 | 0.000 | 0.500 | 0.325 | 81 | 0 | 39 | 0 |
-| Regla de recencia mayor a 90 días | 0.963 | 0.667 | 0.788 | 0.827 | 0.750 | 80 | 1 | 13 | 26 |
-| Regresión logística | 0.578 | 0.949 | 0.718 | 0.955 | 0.940 | 54 | 27 | 2 | 37 |
-| Bosque aleatorio | 0.720 | 0.923 | 0.809 | 0.958 | 0.936 | 67 | 14 | 3 | 36 |
-| Gradient boosting | 0.968 | 0.769 | 0.857 | 0.950 | 0.942 | 80 | 1 | 9 | 30 |
+| Siempre la clase mayoritaria | 0.000 | 0.000 | 0.000 | 0.500 | 0.350 | 78 | 0 | 42 | 0 |
+| Regla de recencia mayor a 45 días | 0.974 | 0.881 | 0.925 | 0.934 | 0.899 | 77 | 1 | 5 | 37 |
+| Regla de recencia mayor a 60 días | 0.973 | 0.857 | 0.911 | 0.922 | 0.884 | 77 | 1 | 6 | 36 |
+| Regresión logística | 0.780 | 0.929 | 0.848 | 0.967 | 0.966 | 67 | 11 | 3 | 39 |
+| Árbol de decisión | 0.750 | 0.929 | 0.830 | 0.944 | 0.914 | 65 | 13 | 3 | 39 |
+| Bosque aleatorio | 0.884 | 0.905 | 0.894 | 0.947 | 0.929 | 73 | 5 | 4 | 38 |
+| Gradient boosting | 0.974 | 0.881 | 0.925 | 0.954 | 0.953 | 77 | 1 | 5 | 37 |
 
-El desbalance se trata con pesos de clase en la regresión logística y en el bosque, y en gradient boosting con el ajuste del umbral.
+El desbalance se trata con pesos de clase y con el ajuste del umbral.
 
-Se eligió **gradient boosting** porque tiene el PR-AUC más alto en la prueba, además del mejor F1 y el menor error de probabilidad (Brier 0.067).
+El modelo exportado es **gradient boosting**. Tiene el PR-AUC medio más alto en la validación cruzada temporal de 10 cortes y, entre los cuatro clasificadores, el menor error de probabilidad en la prueba, con Brier 0.050. En la prueba la regresión logística lo supera en ROC-AUC y PR-AUC.
 
-En la validación cruzada temporal de 7 cortes el resultado es bastante más bajo, con ROC-AUC de 0.69 y PR-AUC de 0.42, y la regresión logística queda arriba en PR-AUC con 0.46. La prueba tiene 27 clientes que ya llevaban más de 90 días sin comprar y son los casos fáciles. Entre los 93 clientes activos el modelo baja a ROC-AUC de 0.861.
+| Modelo | F1 | ROC-AUC | PR-AUC |
+|---|---:|---:|---:|
+| Regresión logística | 0.390 | 0.745 | 0.534 |
+| Árbol de decisión | 0.409 | 0.704 | 0.416 |
+| Bosque aleatorio | 0.477 | 0.780 | 0.534 |
+| Gradient boosting | 0.464 | 0.761 | 0.547 |
+
+Dos límites a tener presentes. La regla de 45 días empata en F1 con el modelo, que la supera en ROC-AUC y PR-AUC. Y la prueba tiene 37 clientes que ya llevaban más de 60 días sin comprar, que son los casos fáciles. Entre los 83 clientes activos hay 6 abandonos y el modelo detecta 1.
 
 ### Umbral
 
-Se eligió con las predicciones fuera de muestra de los cortes de entrenamiento (836 filas, 116 abandonos).
+El criterio es el costo. Cada contacto de campaña cuesta Q25, un cliente perdido son Q200 de margen y se asume que la campaña recupera al 40 %. Se evalúa con las predicciones fuera de muestra de los cortes de entrenamiento (1188 filas, 217 abandonos).
 
-| Criterio | Umbral | Precision | Recall | F1 | FP | FN |
-|---|---:|---:|---:|---:|---:|---:|
-| F1 | 0.25 | 0.524 | 0.466 | 0.493 | 49 | 62 |
-| Youden | 0.21 | 0.505 | 0.474 | 0.489 | 54 | 61 |
-| F2 | 0.05 | 0.255 | 0.672 | 0.370 | 228 | 38 |
+| Umbral | Precision | Recall | F1 | FP | FN | Costo total | Ahorro frente a no actuar |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.12 | 0.477 | 0.700 | 0.567 | 167 | 65 | Q39 215 | Q4 185 |
+| 0.28 | 0.683 | 0.567 | 0.620 | 57 | 94 | Q38 060 | Q5 340 |
 
-Se usa **0.25**. Con 0.05 se detectan 24 abandonos más, pero la campaña llega a 179 clientes más que no se iban a ir. En el conjunto de prueba, con 0.25 salen precision 0.795, recall 0.897, F1 0.843 y la matriz TN 72, FP 9, FN 4, TP 35.
+Se usa **0.28**, el de menor costo. En el conjunto de prueba da precision 0.974, recall 0.881, F1 0.925 y la matriz TN 77, FP 1, FN 5, TP 37.
 
 ### Interpretación
 
-| Variable | Importancia |
-|---|---:|
-| `recencia_dias` | 0.754 |
-| `ticket_promedio` | 0.069 |
-| `pct_receta` | 0.054 |
-| `unidades_totales` | 0.047 |
-| `monto_total` | 0.036 |
-| `frecuencia` | 0.026 |
-| `antiguedad_dias` | 0.012 |
-| `categorias_distintas` | 0.002 |
-| `afiliado_lealtad` | 0.000 |
+La importancia por permutación mide cuánto baja el PR-AUC al desordenar una variable. `recencia_dias` lo baja 0.549 y ninguna otra llega a 0.01. En palabras simples, lo que marca a un cliente en riesgo es el tiempo que lleva sin comprar.
 
-Dicho sin tecnicismos, lo que más pesa para marcar a un cliente en riesgo es el tiempo que lleva sin comprar. Cuánto gasta por visita y qué parte de sus compras lleva receta influyen mucho menos.
+Un caso concreto es el cliente 90, con 53 % de riesgo. Lleva 58 días sin comprar, cuando la mitad de los clientes que siguen viniendo vuelven en 10 días o menos. Además bajó su ritmo de visitas y gasta Q55.96 por visita frente a Q70.66 de un cliente activo típico.
+
+### Clientes en riesgo y decisión
+
+Entre los clientes activos queda uno en riesgo con el umbral 0.28, el cliente 90, del segmento de actividad regular y alto valor. La campaña propuesta es un contacto directo con un cupón de reactivación de 10 a 15 % y un combo de sus productos habituales.
 
 Las decisiones de retención están en [decisiones_retencion_combos.md](decisiones_retencion_combos.md).
 
@@ -115,6 +119,6 @@ Las reglas solas no superan la línea base. Hay 19 productos y los 5 más vendid
 Desde `Proyecto_2/fase2`, con la base encendida.
 
 ```bash
-python -m abandono --exportar --horizonte-dias 90 --paso-dias 30 --modelo gradient_boosting --metodo-calibracion sin_calibrar --criterio-umbral f1 --salida-dir ../models/abandono
+python -m abandono --exportar --horizonte-dias 60 --paso-dias 30 --modelo gradient_boosting --metodo-calibracion sin_calibrar --criterio-umbral costo --salida-dir ../models/abandono
 python -m reglas --soporte-min 0.005 --confianza-min 0.2
 ```
