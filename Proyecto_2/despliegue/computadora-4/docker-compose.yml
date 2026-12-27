@@ -1,0 +1,69 @@
+# Computadora del integrante 4: Robotín.
+#   cd Proyecto_2/despliegue/computadora-4
+#   docker compose --env-file ../../../.env up -d --build
+#
+# Para probar sin las otras computadoras (servidores simulados en otro contenedor):
+#   en el .env:   SERVERS_YAML=config/servers.docker.yaml   y   AUTH_MODO=demo   (con AUTH_DEMO_CLAVE)
+#   docker compose --env-file ../../../.env --profile simulados up -d --build
+
+x-robotin-imagen: &robotin-imagen
+  image: robotin:local
+  build: ../../robotin
+
+services:
+  robotin:
+    <<: *robotin-imagen
+    restart: on-failure
+    environment:
+      # --- Sesión y tokens ---
+      JWT_SECRETO: ${JWT_SECRETO:?Falta JWT_SECRETO en el .env}
+      JWT_EXPIRA_MINUTOS: ${JWT_EXPIRA_MINUTOS:-5}
+      AUTH_MODO: ${AUTH_MODO:-bd}
+      AUTH_DEMO_CLAVE: ${AUTH_DEMO_CLAVE:-}
+      # --- Base de la farmacia (computadora 2), solo para el inicio de sesión ---
+      FARMACIA_DB_HOST: robotin-int2
+      FARMACIA_DB_PUERTO: ${FARMACIA_DB_PUERTO:-5432}
+      FARMACIA_DB_NOMBRE: ${FARMACIA_DB_NOMBRE:-farmacia}
+      ROBOTIN_AUTH_PASSWORD: ${ROBOTIN_AUTH_PASSWORD:-}
+      # --- Modelo de lenguaje ---
+      LLM_PROVEEDOR: ${LLM_PROVEEDOR:-groq}
+      LLM_MODELO: ${LLM_MODELO:-}
+      LLM_RESPALDO_PROVEEDOR: ${LLM_RESPALDO_PROVEEDOR:-}
+      LLM_RESPALDO_MODELO: ${LLM_RESPALDO_MODELO:-}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-60}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # En el contenedor, localhost es el propio contenedor: Ollama está en la computadora anfitriona.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL_DOCKER:-http://host.docker.internal:11434}
+      # --- Servidores MCP ---
+      SERVERS_YAML: ${SERVERS_YAML:-config/servers.yaml}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      # Los nombres robotin-intN de servers.yaml se resuelven con las direcciones de Tailscale (tailscale ip -4).
+      - "robotin-int1:${IP_INT1:-127.0.0.1}"
+      - "robotin-int2:${IP_INT2:-127.0.0.1}"
+      - "robotin-int3:${IP_INT3:-127.0.0.1}"
+    ports:
+      - "${ROBOTIN_PUERTO:-8501}:8501"
+    volumes:
+      - ../../evaluacion:/srv/evaluacion          # preguntas y reportes de la evaluación (quedan en el repositorio)
+      - bitacora_robotin:/srv/robotin/logs
+
+  # Solo con --profile simulados: las cinco tarjetas simuladas, para probar sin las otras computadoras.
+  simulados:
+    image: robotin:local
+    pull_policy: never   # usa la imagen local que construye "robotin"
+    profiles: ["simulados"]
+    restart: on-failure
+    command: ["python", "-m", "simulados"]
+    environment:
+      JWT_SECRETO: ${JWT_SECRETO:?Falta JWT_SECRETO en el .env}
+      SIMULADOS_HOST: "0.0.0.0"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8005), 2)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+volumes:
+  bitacora_robotin:
