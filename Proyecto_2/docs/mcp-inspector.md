@@ -276,13 +276,3 @@ Devuelve un mensaje de usuario que empieza con «Ayuda a agendar una cita del se
 
 - `consultar_disponibilidad` y `agendar_cita` necesitan las credenciales de Google Calendar. Sin ellas responden `DEPENDENCIA_CAIDA`; la llamada inválida de arriba no, porque valida los argumentos primero.
 - Un token de farmacéutico o gerente agrega `agenda_sucursal` y el resource con plantilla `citas://agenda/{sucursal}/{fecha}`; `registrar_asistencia` es solo del farmacéutico y el prompt `resumen_agenda`, de farmacéutico y gerente.
-
-### Capturas de pantalla de Citas
-
-Guardar en `img/Inspector/`, recortadas y sin token a la vista:
-
-- [ ] `citas_tools.png`, `citas_resources.png`, `citas_prompts.png`
-- [ ] `citas_tool_esquema.png` (esquema de `consultar_disponibilidad`)
-- [ ] `citas_llamada_servicios.png` (llamada válida)
-- [ ] `citas_tool_invalida.png` (llamada inválida)
-- [ ] `citas_resource.png` y `citas_prompt.png`
