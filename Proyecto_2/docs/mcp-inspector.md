@@ -68,7 +68,7 @@ Los puertos son fijos y salen de [`contratos.md`](contratos.md). El host es la d
 | Soporte | Tools, resources, prompts y llamadas (sección 5) | Hechas |
 | Marketing | Pendiente | Cuando el servidor esté listo |
 | Base de datos | Pendiente | Cuando el servidor esté listo |
-| Citas | Pendiente | Cuando el servidor esté listo |
+| Citas | Tools, resources, prompts y llamadas (sección 6) | Salidas hechas con el Inspector; capturas de pantalla en la lista de la sección 6 |
 
 ## 4. Ejemplo: servidor Clima
 
@@ -176,3 +176,113 @@ python -c "import os,time,jwt;print(jwt.encode({'sub':'prueba','rol':'gerente','
 **Prompt.**
 
 ![Prompt de Soporte](img/Inspector/soporte_prompt.png)
+
+## 6. Citas
+
+Citas se abre en `http://<host-3>:8005/mcp` (`localhost` si el Inspector corre en la misma computadora que el servidor; si no, la dirección de Tailscale de la computadora del integrante 3). Pide token. Lo que ve cada rol depende del token: `rol`, `cliente_id` y `sucursal_id` salen de él (ver [`contratos.md`](contratos.md)).
+
+### Comando para abrirlo
+
+Se firma un token de cinco minutos con el `JWT_SECRETO` del `.env` (con `rol = cliente`, `farmaceutico` o `gerente`) y se abre el Inspector:
+
+```powershell
+python -c "import os,time,jwt;print(jwt.encode({'sub':'prueba','rol':'cliente','cliente_id':1,'exp':int(time.time())+300},os.environ['JWT_SECRETO'],algorithm='HS256'))"
+npx @modelcontextprotocol/inspector --web --transport http --server-url http://localhost:8005/mcp --header "Authorization: Bearer <token>"
+```
+
+Si la pantalla no toma los argumentos, se usa la Opción B de la sección 1: **Add Servers**, tipo Streamable HTTP, la URL y el encabezado `Authorization`. Sin token el servidor responde 401.
+
+### Tools, resources y prompts (rol cliente)
+
+Con un token de cliente el Inspector muestra 5 tools, 2 resources y 1 prompt. Farmacéutico y gerente ven además las tools de agenda y las plantillas de la sección de abajo.
+
+| Tool | Argumentos (requeridos en negrita) | Para qué sirve |
+|---|---|---|
+| `listar_servicios` | ninguno | Servicios con duración, plazo para cancelar y sucursales |
+| `consultar_disponibilidad` | **`servicio`** (texto), **`sucursal`** (texto o entero), **`fecha`** (texto, AAAA-MM-DD) | Espacios libres de un día |
+| `agendar_cita` | **`servicio`**, **`sucursal`**, **`inicio`** (texto, fecha y hora), `cliente_id` (entero, opcional) | Guarda la cita en PostgreSQL y crea el evento en Google Calendar |
+| `mis_citas` | ninguno | Citas futuras del cliente del token |
+| `cancelar_cita` | **`cita_id`** (entero) | Cancela dentro del plazo de la política |
+
+| Resource | Contenido |
+|---|---|
+| `citas://servicios` | Servicios, horarios de atención y zona horaria (`application/json`) |
+| `citas://politica-cancelacion` | Texto de la política de cancelación |
+
+| Prompt | Argumentos | Para qué sirve |
+|---|---|---|
+| `agendar_guiado` | **`servicio`** | Guía para pedir los datos que faltan, proponer hasta tres horarios y confirmar antes de agendar |
+
+Los esquemas completos (con `title`, `type` y `required`) se ven en la pestaña **Tools** del Inspector, o con:
+
+```powershell
+npx @modelcontextprotocol/inspector --cli http://localhost:8005/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list
+npx @modelcontextprotocol/inspector --cli http://localhost:8005/mcp --transport http --header "Authorization: Bearer <token>" --method resources/list
+npx @modelcontextprotocol/inspector --cli http://localhost:8005/mcp --transport http --header "Authorization: Bearer <token>" --method prompts/list
+```
+
+### Llamada válida
+
+`listar_servicios`, sin argumentos:
+
+```powershell
+npx @modelcontextprotocol/inspector --cli http://localhost:8005/mcp --transport http --header "Authorization: Bearer <token>" --method tools/call --tool-name listar_servicios
+```
+
+Responde `isError: false` con los cuatro servicios (resumen):
+
+| Servicio | Duración | Plazo para cancelar | Sucursales |
+|---|---|---|---|
+| `asesoria` | 30 min | 4 h | 1, 2, 3, 4 |
+| `glucosa` | 15 min | 1 h | 1, 2, 3, 4 |
+| `presion` | 10 min | 1 h | 1, 2, 3, 4 |
+| `vacunacion` | 20 min | 2 h | 1, 3 |
+
+### Llamada inválida
+
+`consultar_disponibilidad` con una fecha que no tiene el formato AAAA-MM-DD:
+
+```powershell
+npx @modelcontextprotocol/inspector --cli http://localhost:8005/mcp --transport http --header "Authorization: Bearer <token>" --method tools/call --tool-name consultar_disponibilidad --tool-arg servicio=vacunacion --tool-arg sucursal=1 --tool-arg fecha=31-02-2026
+```
+
+Responde con `isError: true` y el error del contrato, antes de consultar el calendario:
+
+```json
+{"codigo": "ARGUMENTO_INVALIDO", "mensaje": "La fecha debe tener el formato AAAA-MM-DD."}
+```
+
+### Resource
+
+`citas://servicios`:
+
+```powershell
+npx @modelcontextprotocol/inspector --cli http://localhost:8005/mcp --transport http --header "Authorization: Bearer <token>" --method resources/read --uri citas://servicios
+```
+
+Devuelve `application/json` con la lista de servicios, los horarios (lunes a viernes de 08:00 a 17:00 y sábado de 09:00 a 13:00) y `"zona_horaria": "America/Guatemala"`.
+
+### Prompt
+
+`agendar_guiado` con `servicio = vacunacion`:
+
+```powershell
+npx @modelcontextprotocol/inspector --cli http://localhost:8005/mcp --transport http --header "Authorization: Bearer <token>" --method prompts/get --prompt-name agendar_guiado --prompt-args servicio=vacunacion
+```
+
+Devuelve un mensaje de usuario que empieza con «Ayuda a agendar una cita del servicio «vacunacion»» y sigue con siete pasos: listar servicios, pedir sucursal y día, consultar disponibilidad, proponer como máximo tres horarios, repetir los datos y pedir un sí explícito, agendar, y avisar el número de cita con la referencia a `citas://politica-cancelacion`.
+
+### Notas
+
+- `consultar_disponibilidad` y `agendar_cita` necesitan las credenciales de Google Calendar. Sin ellas responden `DEPENDENCIA_CAIDA`; la llamada inválida de arriba no, porque valida los argumentos primero.
+- Un token de farmacéutico o gerente agrega `agenda_sucursal` y el resource con plantilla `citas://agenda/{sucursal}/{fecha}`; `registrar_asistencia` es solo del farmacéutico y el prompt `resumen_agenda`, de farmacéutico y gerente.
+
+### Capturas de pantalla de Citas
+
+Guardar en `img/Inspector/`, recortadas y sin token a la vista:
+
+- [ ] `citas_tools.png`, `citas_resources.png`, `citas_prompts.png`
+- [ ] `citas_tool_esquema.png` (esquema de `consultar_disponibilidad`)
+- [ ] `citas_llamada_servicios.png` (llamada válida)
+- [ ] `citas_tool_invalida.png` (llamada inválida)
+- [ ] `citas_resource.png` y `citas_prompt.png`
