@@ -80,7 +80,7 @@ docker compose --env-file ../../../.env run --rm robotin python -m app.evaluar_a
 | Qué pasa | Causa probable |
 |---|---|
 | «Falta JWT_SECRETO en el .env» | No se pasó `--env-file ../../../.env`, o el `.env` no tiene el secreto |
-| Tarjetas 🔴 «no está en línea» | `IP_INT*` vacías (el compose usa 127.0.0.1), Tailscale apagado, el firewall (`docs/red-tailscale.md`, B5) o el servidor escucha solo en 127.0.0.1 |
+| Tarjetas 🔴 «no está en línea» | `IP_INT*` vacías (el compose usa 127.0.0.1), Tailscale apagado, el firewall (`docs/red_tailscale.md`, B5) o el servidor escucha solo en 127.0.0.1 |
 | Todas 🔴 «rechazó el token (401)» | `JWT_SECRETO` distinto al de los servidores |
 | No se puede iniciar sesión | `ROBOTIN_AUTH_PASSWORD` o el puerto de la base (`FARMACIA_DB_PUERTO`) no coinciden con los de la computadora 2, o no hay conexión con ella |
 | El modelo local (Ollama) no responde | En Linux, Ollama debe escuchar en todas las interfaces (`OLLAMA_HOST=0.0.0.0`). El contenedor lo busca en `host.docker.internal` |
