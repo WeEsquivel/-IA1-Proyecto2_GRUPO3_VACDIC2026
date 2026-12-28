@@ -1,7 +1,5 @@
 # Reporte de limpieza de datos
 
-**Responsable:** Integrante 3 · Issue #76 · Fase 2
-
 Este reporte cuenta, tabla por tabla, cómo estaban los datos antes de limpiarlos, qué hizo el módulo [`limpieza`](../limpieza/README.md) y cómo quedaron, con la razón de cada decisión. Las cifras salen de ejecutar el módulo sobre los CSV de `practica/` (producto, cliente, sucursal, venta y detalle_venta), que traen los errores a propósito. El reporte que genera el programa, con todas las reglas aplicadas, está en [`reporte_limpieza_practica.md`](reporte_limpieza_practica.md). Las reglas y sus parámetros están en [`docs/limpieza-reglas.md`](../../docs/limpieza-reglas.md) y se cambian en `limpieza/config_farmacia.py`.
 
 Se reproduce con:
