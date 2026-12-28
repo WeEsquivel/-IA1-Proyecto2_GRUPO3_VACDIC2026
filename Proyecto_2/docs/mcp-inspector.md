@@ -66,8 +66,8 @@ Los puertos son fijos y salen de [`contratos.md`](contratos.md). El host es la d
 | Ejemplo Clima | Conexión, tool, resource y prompt (más abajo) | Hechas en la computadora del integrante de DevOps |
 | Medicina | Tools, resources, prompts y llamadas (sección 5) | Hechas |
 | Soporte | Tools, resources, prompts y llamadas (sección 5) | Hechas |
-| Marketing | Pendiente | Cuando el servidor esté listo |
-| Base de datos | Pendiente | Cuando el servidor esté listo |
+| Marketing | Tools, resources, prompts y llamadas (carpeta `/img`) | Hechas |
+| Base de datos | Tools, resources, prompts y llamadas (carpeta `/img`) | Hechas |
 | Citas | Tools, resources, prompts y llamadas (sección 6) | Salidas hechas con el Inspector; capturas de pantalla en la lista de la sección 6 |
 
 ## 4. Ejemplo: servidor Clima
