@@ -689,3 +689,7 @@ python -c "import os,time,jwt;print(jwt.encode({'sub':'prueba','rol':'gerente','
 - El clasificador detecta poco entre los clientes todavía activos.
 - Las reglas de asociación solas no superan a los productos más vendidos.
 - La evaluación publicada del agente se hizo contra servidores simulados.
+
+# Video demostrativo
+
+Enlace al video demostrativo en drive publico [aquí](https://drive.google.com/drive/folders/1BVgfB96S3lXwcHkTE4hg4bPjPae-yky8?usp=sharing)
