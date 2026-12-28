@@ -13,6 +13,7 @@ if str(RAIZ_FASE2) not in sys.path:
 
 from abandono import (  # noqa: E402
     VARIABLES,
+    VARIABLES_MODELO,
     calcular_importancia_variables,
     construir_modelos,
     exportar_modelo_onnx,
@@ -126,7 +127,12 @@ def test_exportar_modelo_onnx_y_paridad(tmp_path: Path):
     for clave in ("generado", "fecha_corte", "umbral", "modelo", "variables"):
         assert clave in cargado
     assert cargado["modelo"] == "gradient_boosting"
-    assert cargado["variables"] == list(VARIABLES)
+    assert cargado["variables"] == list(VARIABLES_MODELO)
+    assert "segmentacion_kmeans" in cargado
+    assert "importancia_permutacion" in cargado
+    assert "tabla_umbrales_costo" in cargado
+    assert "clasificador" in cargado
+    assert "matriz_confusion" in cargado
     assert cargado["onnx"]["zipmap"] is False
     assert cargado["onnx"]["predicciones_distintas"] == 0
     assert cargado["onnx"]["max_abs_diff"] <= 1e-4

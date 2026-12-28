@@ -144,6 +144,10 @@ class Agente:
         self._pendiente: Pendiente | None = None
         self._grafo = self._construir()
 
+    def herramienta(self, nombre: str):
+        """La herramienta con ese nombre (o None): la usan el evaluador y las pruebas."""
+        return self._tools.get(nombre)
+
     # -------------------------------------------------------------- eventos
     def _emitir(self, evento: Evento) -> None:
         self.eventos.append(evento)
