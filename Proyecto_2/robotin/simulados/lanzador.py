@@ -24,6 +24,7 @@ class ServidoresSimulados:
     def __init__(self, secreto: str, puertos: dict | None = None, host: str = "127.0.0.1", tarjetas=None):
         claves = list(tarjetas or TARJETAS)
         self.host = host
+        self._sonda = "127.0.0.1" if host in ("0.0.0.0", "") else host      # a dónde preguntar si ya arrancó
         self.puertos = puertos or {c: puerto_libre() for c in claves}
         self._servidores = {
             c: uvicorn.Server(uvicorn.Config(
@@ -50,7 +51,7 @@ class ServidoresSimulados:
         while pendientes and time.time() < limite:
             for c, p in list(pendientes.items()):
                 try:
-                    with socket.create_connection((self.host, p), timeout=0.2):
+                    with socket.create_connection((self._sonda, p), timeout=0.2):
                         del pendientes[c]
                 except OSError:
                     pass

@@ -1,0 +1,13 @@
+# Lo que NO debe entrar a la imagen
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/
+tests/
+Dockerfile
+.dockerignore
+*.md

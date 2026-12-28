@@ -1,0 +1,11 @@
+# Para probar Robotín en Docker SIN las otras computadoras: los servidores simulados corren en otro contenedor
+# del mismo compose (perfil "simulados"). Uso, en el .env:  SERVERS_YAML=config/servers.docker.yaml
+servidores:
+  medicina:   { url: "http://simulados:8001/mcp", nombre: "Medicina" }
+  soporte:    { url: "http://simulados:8002/mcp", nombre: "Soporte al cliente" }
+  marketing:  { url: "http://simulados:8003/mcp", nombre: "Marketing" }
+  base_datos: { url: "http://simulados:8004/mcp", nombre: "Base de datos" }
+  citas:      { url: "http://simulados:8005/mcp", nombre: "Citas" }
+tiempos:
+  conexion_s: 3
+  llamada_s: 30

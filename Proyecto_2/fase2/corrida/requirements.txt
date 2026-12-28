@@ -1,0 +1,5 @@
+-r ../requirements.txt
+-r ../abandono/requirements-export.txt
+nbconvert
+nbformat
+ipykernel

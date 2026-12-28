@@ -1,0 +1,11 @@
+{
+  "conexion": {"host": "localhost", "puerto": 5432, "nombre": "farmacia", "usuario": "robotin_gerente"},
+  "fecha_corte": null,
+  "corte_test": null,
+  "regresion": "auto",
+  "clasificador": "gradient_boosting",
+  "umbral": null,
+  "criterio_umbral": "f1",
+  "horizonte_dias": 90,
+  "limpiar": true
+}
